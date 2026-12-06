@@ -23,8 +23,8 @@ lab clients.
 | `DELL-1` (`DESKTOP-9ACV9GD`) | Hyper-V host | i7-2600, 16 GB | `192.168.0.123` | Static. Hosts `IAMLab`. |
 | `HP-1` (`DESKTOP-32DRFM7`) | Hyper-V host | i7-6600U, 16 GB | `192.168.0.103` | DHCP on the wired I219-LM. Also has `192.168.0.120` on **Wi-Fi** (currently disconnected). Hosts `Lab0`. |
 | `HP-2` | Physical lab client | Celeron N3050, 8 GB | `192.168.0.122` | Static. `OpenSSH_for_Windows_9.5`. |
-| Lenovo ThinkCentre | Physical lab client | i3-6100T, 8 GB | — | |
-| Fujitsu ESPRIMO C720 | Physical lab client | i3-4150; RAM unverified (older note says 4 GB; owner is unsure whether it is 4 or 8 GB) | — | IP and SSH status not verified. |
+| Lenovo ThinkCentre (`DESKTOP-F3QNNA5`, `10J0A0GPGE`) | Physical lab client | i3-6100T, 8 GB | `192.168.0.170` | DHCP. OpenSSH verified (`SuryenduB`). |
+| Fujitsu ESPRIMO C720 (`DESKTOP-8D64UC6`) | Physical lab client | i3-4150; RAM unverified (older note says 4 GB; owner is unsure whether it is 4 or 8 GB) | `192.168.0.75` | DHCP. OpenSSH verified (`SuryenduB`, restored 2026-12-06). |
 
 > [!IMPORTANT]
 > **HP-1 has two interfaces, not two identities — and `.236` is NOT HP-1.**
@@ -62,6 +62,8 @@ Verified against the Vodafone Station's host table (`192.168.0.1` → Overview �
 | `DESKTOP-32DRFM7` (HP-1 Wi-Fi) | `192.168.0.120` | `f0:d5:bf:26:11:be` | no | Static |
 | `HP-2` | `192.168.0.122` | `fc:3f:db:86:1a:81` | yes | Static |
 | `DELL-1` | `192.168.0.123` | `5c:f9:dd:6b:7b:cf` | yes | Static |
+| `DESKTOP-F3QNNA5` (Lenovo ThinkCentre) | `192.168.0.170` | `00:23:24:bd:64:3f` | yes | DHCP |
+| `DESKTOP-8D64UC6` (Fujitsu ESPRIMO C720) | `192.168.0.75` | `90:1b:0e:3c:59:08` | yes | DHCP |
 | `NASECDE55` (NAS) | `192.168.0.128` | `00:08:9b:ec:de:55` | yes | Static |
 
 The gateway is a Vodafone Station (Technicolor `CGA4233DE`, firmware `6.0.0L-R36`). To re-check
@@ -350,3 +352,157 @@ When extending, preserve the two invariants that make the current setup work:
 
 1. **Do not merge `IAMLab` and `Lab0`.** They stay independent AutomatedLab environments.
 2. **CrossHost DC interfaces stay gateway-less.** Routing is what already failed once (§5).
+
+---
+
+## 10. Reaching HP-1 from the Mac: reverse SSH tunnel
+
+**Never dial HP-1 directly.** Inbound TCP to HP-1 is filtered at the host, and the firewall profile
+doing it is not locally writable — HP-1 is Entra-joined (`azuread\fnulnu`), so the policy store wins:
+
+| Attempt | Result |
+|---|---|
+| `netsh advfirewall set allprofiles settings localfirewallrules enable` | *"This setting can only be changed when configuring a Group Policy object (GPO) store."* |
+| `Set-NetFirewallProfile -All -AllowLocalFirewallRules True -PolicyStore ActiveStore` | `Windows System Error 50`, "The request is not supported" (each profile) |
+
+`ActiveStore` reads `AllowLocalFirewallRules False` while the persistent store reads `True`, so the
+local allow rules for 22/3389/5985/445 never take effect. Wi-Fi reports `NetworkCategory Private`, so
+this is not the usual public-profile mistake.
+
+**Outbound works**, so HP-1 dials this Mac and keeps a reverse tunnel open:
+
+```text
+HP-1  localhost:22  ──outbound ssh──▶  this Mac  127.0.0.1:2222
+```
+
+The Mac's listener is sshd's own loopback bind, so no extra port is opened on either host.
+
+### Status: working (2026-12-06)
+
+HP-1 ran `hp1-bridge-setup.ps1` and the tunnel is up, verified from this Mac:
+
+| Check | Result |
+|---|---|
+| `ssh -o BatchMode=yes hp-1 "hostname"` | **`DESKTOP-32DRFM7`** |
+| `ssh hp-1 hostname` (plain alias, the way any agent calls it) | **`DESKTOP-32DRFM7`** |
+| `whoami` over the tunnel | `desktop-32drfm7\suryendub` |
+| `nc -z 127.0.0.1 2222` | open |
+| `ssh -G hp-1` | `hostname 127.0.0.1`, `port 2222`, `user SuryenduB`, `identityfile ~/.ssh/hp1_bridge`, `identitiesonly yes` |
+| HP-1's key in this Mac's `~/.ssh/authorized_keys` | one line, `restrict,port-forwarding,permitlisten="2222"` |
+| `HP1-ReverseTunnel` scheduled task on HP-1 | `Status: Ready` (AtLogOn trigger) |
+| **Forced drop**: `taskkill /F /IM ssh.exe` on HP-1 | 2222 closed within 3 s, **reopened by the 15 s keepalive loop**, `ssh hp-1` answered again — self-healing confirmed |
+
+The bootstrap endpoint was removed once the key was registered, and the tunnel kept working without
+it; `WindowsLab/install-hp1-bootstrap.sh` brings it back if HP-1 ever has to be rebuilt.
+
+Console notes from getting here, still relevant if HP-1 is rebuilt — Chrome Remote Desktop drops
+keystrokes unless its tab is the foreground tab for the whole interaction, and an idle session dies
+once input arrives:
+
+- `curl.exe` there can perform the fetch but **cannot write** into `C:\WINDOWS\system32`: the request
+  shows up in the server log, yet no file appears, so running the downloaded batch then says *"The term
+  '.\s.bat' is not recognized"*. `cd ..\temp` first, or write to an explicitly writable directory.
+- HP-1's `PATH` does not include `System32`, so a `.bat` must call
+  `C:\Windows\System32\curl.exe` and `...\v1.0\powershell.exe` by absolute path — bare `curl.exe`
+  silently does nothing.
+
+### Rebuilding it from scratch (only if the tunnel is lost)
+
+`WindowsLab/install-hp1-bootstrap.sh` republishes the payload behind a **launchd agent**, so no agent
+session has to be running while HP-1 is bootstrapped (verified: HTTP 200, launchd restarted the
+service with a new PID after `kill -9`, and the served file was byte-identical to the repo copy).
+
+| Piece | Where |
+|---|---|
+| server | `WindowsLab/hp1-bootstrap-server.py` |
+| agent | `WindowsLab/com.hp1bridge.bootstrap.plist` → `~/Library/LaunchAgents/com.hp1bridge.bootstrap.plist` |
+| running copy | `~/Library/Application Support/hp1bridge-bootstrap/` (launchd cannot read `~/Documents` — macOS TCC) |
+| log | `~/Library/Logs/hp1bridge-bootstrap.log` |
+| published URL | `~/Library/Application Support/hp1bridge-bootstrap/endpoint.txt` |
+
+Manage it with `WindowsLab/install-hp1-bootstrap.sh` (install, and republish after editing the
+payload) or `WindowsLab/install-hp1-bootstrap.sh --remove`.
+
+On **HP-1**, in an **elevated** PowerShell, with its console focused:
+
+```powershell
+irm 100.98.66.97:8080/|iex
+```
+
+What you should see while it runs, in order:
+
+```text
+[1/4] Authorising the Mac agent key for logins to HP-1
+      key added
+[2/4] Preparing the tunnel identity
+      new key created
+[3/4] Writing the keepalive loop
+[4/4] Registering autostart and starting the tunnel
+Tunnel log (last lines):
+Registering this key with the Mac at http://100.98.66.97:8080/p
+  registered.
+Then, from the Mac:   ssh hp-1
+```
+
+`registered.` is the line that matters: it means HP-1's tunnel key landed in this Mac's
+`~/.ssh/authorized_keys` (restricted to `permitlisten="2222"`, no shell). If it instead says
+`registration failed`, run here: `WindowsLab/hp1-register-key.sh '<key printed above>'`.
+
+Then, on this Mac:
+
+```bash
+nc -z 127.0.0.1 2222                              # tunnel bound by HP-1
+ssh -o BatchMode=yes hp-1 "hostname"              # expect: DESKTOP-32DRFM7
+grep -c hp1-reverse-tunnel ~/.ssh/authorized_keys # expect: 1
+```
+
+If it does not come up: on HP-1 `Get-Content C:\ProgramData\hp1bridge\tunnel.log -Tail 20`, and
+`Get-ScheduledTask HP1-ReverseTunnel` to confirm the logon task exists. `Permission denied
+(publickey)` in that log means the key was not registered here yet; nothing listening on 2222 means
+the tunnel is not running on HP-1.
+
+### Use it
+
+```bash
+ssh hp-1          # ~/.ssh/config: hp-1/hp1 -> 127.0.0.1:2222, user SuryenduB, key ~/.ssh/hp1_bridge
+```
+
+Every coding agent on this Mac reaches HP-1 that way. Two dedicated keys, one per direction:
+
+| Key | Lives on | Authorised on | Purpose |
+|---|---|---|---|
+| `~/.ssh/hp1_bridge` | Mac | HP-1 `C:\ProgramData\ssh\administrators_authorized_keys` | Mac → HP-1 login |
+| `C:\ProgramData\hp1bridge\id_ed25519` | HP-1 | Mac `~/.ssh/authorized_keys`, restricted to `permitlisten="2222"` | HP-1 → Mac tunnel only (no shell) |
+
+### If you cannot use the one-liner
+
+Copy `WindowsLab/hp1-bridge-setup.ps1` to HP-1 and run it from an elevated PowerShell:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\hp1-bridge-setup.ps1
+```
+
+It self-registers exactly like the one-liner. Pass `-RegisterUrl ''` to skip that and print the key
+for `WindowsLab/hp1-register-key.sh` on this Mac instead.
+
+### Verify and troubleshoot
+
+```bash
+nc -z 127.0.0.1 2222 && ssh hp-1 hostname     # from the Mac
+```
+```powershell
+Get-Content C:\ProgramData\hp1bridge\tunnel.log -Tail 20   # on HP-1
+```
+
+An `Permission denied (publickey)` in that log means HP-1's key is not registered on the Mac yet;
+`nc` refusing means the tunnel is down and HP-1 has not reconnected.
+
+### Limits worth knowing
+
+- The task triggers **AtLogOn**, so the tunnel exists while HP-1 has a logged-on session. There is no
+  service-mode variant, because the loop must run as the user who owns the key.
+- **If the tunnel is down, no agent on the Mac can restart it remotely.** The ways back in are Chrome
+  Remote Desktop (outbound, unaffected by the filter) or the physical console. That is the price of a
+  dial-out design; a firewall rule from the Intune policy would remove it.
+- The tunnel gives SSH only. It does not make HP-1's WinRM, SMB or RDP reachable — forward those ports
+  separately if they are ever needed.

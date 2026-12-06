@@ -52,18 +52,49 @@ CrossHost, no `Lab0`, no trust). **The CrossHost NICs were added after `Install-
 cannot appear in the AutomatedLab definitions at all. Do not "fix" the script to match the README —
 that drift is expected and is documented in `README.md` §8.
 
-### Mac → HP-1 SSH: unresolved, and it is host-level filtering
+### Mac → HP-1 SSH: reverse tunnel, working (2026-12-06)
 
-HP-1 is up, active at 1 Gbps, and ARP-resolvable, yet ICMP and TCP get **no reply** (not a
-refusal). Ruled out: wrong address, dead cable/port, vSwitch ownership of the NIC, and the K3s
-cluster being up. Most likely the filter is on the **vSwitch host adapter**
-(`vEthernet (WiFI External)`), not the raw Ethernet profile — so check `Get-NetConnectionProfile`
-for a **Public** category and `Get-NetFirewallProfile` per interface rather than assuming the
-machine-wide firewall state is what matters.
+Reach HP-1 with `ssh hp-1` (alias `hp1`). Inbound TCP on HP-1 is filtered at the host, and the
+filtering profile is Intune-managed (`azuread\fnulnu`): `netsh advfirewall` and
+`Set-NetFirewallProfile -PolicyStore ActiveStore` both refuse to change it, so ports 22, 3389,
+5985, and 445 stay closed even while the host answers ping on the tailnet. Outbound SSH works, so
+HP-1 dials this Mac and holds a reverse tunnel on `127.0.0.1:2222`. `~/.ssh/config` maps `hp-1`
+there (`User SuryenduB`, `IdentityFile ~/.ssh/hp1_bridge`).
 
-Don't file it as a regression in the AD/CrossHost architecture, and don't infer host state from
-TCP timeouts on this LAN — a powered-off host times out identically. Check ARP or the gateway's
-device list instead.
+Verify from this Mac:
+
+```bash
+nc -z 127.0.0.1 2222
+ssh -o BatchMode=yes hp-1 "hostname"    # DESKTOP-32DRFM7
+```
+
+`whoami` over that session is `desktop-32drfm7\suryendub`. HP-1's tunnel key is one line in this
+Mac's `~/.ssh/authorized_keys`, restricted to `permitlisten="2222"`. The `HP1-ReverseTunnel`
+scheduled task is AtLogOn plus a 15-second keepalive; a forced `taskkill /F /IM ssh.exe` on HP-1
+closed port 2222 and the loop brought `ssh hp-1` back. Full status table, rebuild steps, and
+console gotchas: [`README.md`](./README.md) §10.
+
+Two limits:
+
+- The task runs in the logged-on session. After a reboot with nobody logged on, the tunnel stays
+  down until a logon. The ways back in are Chrome Remote Desktop or the physical console.
+- This Mac is the far end. If it sleeps or reboots, HP-1's client drops and retries every 15
+  seconds, and the tunnel returns when the Mac is back.
+
+Rebuild only when the tunnel is lost: `WindowsLab/install-hp1-bootstrap.sh` on this Mac, then in
+an elevated PowerShell on HP-1 (Chrome Remote Desktop tab in the foreground):
+
+```powershell
+irm 100.98.66.97:8080/|iex
+```
+
+Manual fallback if registration fails: `WindowsLab/hp1-register-key.sh`. Remove the bootstrap
+listener after the key is registered (`install-hp1-bootstrap.sh --remove`); the tunnel does not
+depend on it.
+
+A TCP timeout on this LAN is not evidence the host is down — a powered-off host times out the
+same way. Check ARP, or the gateway device list at `http://192.168.0.1`. Do not treat a missing
+tunnel as a regression in the AD/CrossHost design.
 
 ## Code Style Guidelines
 

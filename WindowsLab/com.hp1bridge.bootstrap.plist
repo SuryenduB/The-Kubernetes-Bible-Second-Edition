@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Installed by WindowsLab/install-hp1-bootstrap.sh, which copies the server and payload
+     into ~/Library/Application Support/hp1bridge-bootstrap/ first: launchd cannot read
+     ~/Documents (macOS TCC), so the agent must not point into the repo.
+     Remove once the tunnel is up:
+       launchctl bootout gui/$(id -u)/com.hp1bridge.bootstrap
+       rm ~/Library/LaunchAgents/com.hp1bridge.bootstrap.plist
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.hp1bridge.bootstrap</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/usr/bin/python3</string>
+        <string>/Users/macbookpro/Library/Application Support/hp1bridge-bootstrap/server.py</string>
+    </array>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PYTHONUNBUFFERED</key>
+        <string>1</string>
+        <key>HP1_BOOTSTRAP_ADVERTISE</key>
+        <string>100.98.66.97</string>
+    </dict>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>ThrottleInterval</key>
+    <integer>10</integer>
+    <key>ProcessType</key>
+    <string>Background</string>
+    <key>StandardOutPath</key>
+    <string>/Users/macbookpro/Library/Logs/hp1bridge-bootstrap.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/macbookpro/Library/Logs/hp1bridge-bootstrap.log</string>
+</dict>
+</plist>
