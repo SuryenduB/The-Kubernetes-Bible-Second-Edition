@@ -2,6 +2,11 @@
 
 This repo is two things: Packt "Kubernetes Bible 2e" chapter examples (`Chapter01/`–`Chapter21/`) plus a live 9–11-node K3s homelab (`kubernetes-manifests/`, `WindowsLab/`, `terraform/`, `docs/`). Chapters are standalone examples — don't treat the repo as one buildable app. There is no root build/test/lint; root `package-lock.json` is empty.
 
+## Per-turn bookkeeping (every response)
+
+- **progress.md:** every turn, update `progress.md` at the repo root (create it if missing) with a dated entry: what was done, what changed, current state, next steps. It is the durable trail across sessions.
+- **handoff:** every response, write a handoff for a fresh agent using the `handoff` skill (`skills/handoff/SKILL.md`): save it to the OS temp directory (never the workspace), include a "Suggested skills" section, reference existing artifacts by path instead of duplicating them, and redact secrets (no passwords, keys or PII).
+
 ## Manifests: `kubernetes-manifests/`
 
 - Deploy: `kubectl apply -k ./kubernetes-manifests` (top-level `kustomization.yaml` aggregates all apps). Per-app: `kubectl apply -f <file>` or `kubectl apply -k ./kubernetes-manifests/media|monitoring|longhorn-backup`.
