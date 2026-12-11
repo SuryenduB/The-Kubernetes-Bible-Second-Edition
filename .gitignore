@@ -54,6 +54,10 @@ WindowsLab/0
 __pycache__/
 *.pyc
 
+# VÖBBRadar (upstream tool clone): local venv and machine-local config
+voebbradar/venv/
+voebbradar/voebb_config.json
+
 # VÖBB audiobook sweep caches (regenerable, hundreds of MB)
 voebb-audiobook-check/.cache/
 voebb-audiobook-check/.cache_sweep/

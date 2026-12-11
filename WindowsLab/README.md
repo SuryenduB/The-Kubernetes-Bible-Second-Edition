@@ -606,6 +606,31 @@ directory on the Default Web Site — created by hand, because installing the We
   (`CERT_TRUST_HAS_PREFERRED_ISSUER`).
 - `mim.com` unaffected: `nltest /dsgetdc:mim.com` → `\\DC1.mim.com`, `192.168.11.3`.
 
+### Verified state (2026-12-09)
+
+Re-verified after the physical hosts were powered back on. Findings:
+
+- **Startup is not fully automatic.** With the host up since 2026-12-06 20:18, `CA-ROOT`/`CA-ISSUING` had
+  ~2 d 12 h uptime but `DC1` and `Router1` were **Off** although all four carry
+  `AutomaticStartAction Start` / 15 s delay. Starting them by hand brought the whole chain up:
+  all four `Running` with heartbeat `OK`. Until this is understood, treat "power on HP-1" as
+  "power on HP-1, then check and start `DC1`/`Router1`".
+- `DC1`: `NTDS`, `Netlogon`, `DNS`, `KDC` all `Running`; `nltest /dsgetdc:mim.com` → `\\DC1.mim.com`,
+  `192.168.11.3`.
+- `CA-ISSUING`: `certsvc` `Running`/`Automatic`, `Test-ComputerSecureChannel` → `True` after `DC1` came
+  up, `certutil -ping` → `ICertRequest2 interface is alive (16 ms)`.
+  `http://CA-ISSUING.mim.com/CertEnroll/MIM Issuing CA.crl` → 200 (796 b),
+  `…/MIM Root CA.crl` → 200 (708 b), `…/certsrv/` → 200 (3 683 b).
+- **The root CA is now published in AD** (`C:\Temp\hlab\publish-root-to-ad.ps1`, `RESULT: PASS`):
+  `certutil -dspublish -f MIMRootCA.cer RootCA` exit 0, writing
+  `CN=MIM Root CA,CN=Certification Authorities,CN=Public Key Services,CN=Services,CN=Configuration,DC=mim,DC=com`
+  **and** the matching `CN=AIA` object. Root thumbprint `28027A1FC9226F7A88CDE7E2E5A79844E203EFE0`,
+  valid until 2046-12-06. `CA-ISSUING` has the root in its local `Root` store; the **enterprise**
+  store does not show it yet (normal — it syncs on the next group-policy cycle).
+- This does not contradict the *Enterprise CA* limitation below: `Install-AdcsCertificationAuthority
+  -CAType EnterpriseSubordinateCA` still fails at its AD-publish step. Publishing the root's
+  certificate as a `RootCA` trust anchor is a different, supported operation and it worked here.
+
 ### Why stand-alone and not Enterprise
 
 The natural build — an **Enterprise** Subordinate CA, so domain members autoenrol — is **not possible in

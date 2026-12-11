@@ -278,6 +278,42 @@ function Test-NeverPowerOffNode {
     return ((Get-NeverPowerOffNodeName -Refresh:$Refresh) -contains $Name)
 }
 
+function Get-HypervisorGuestNode {
+    <#
+    .SYNOPSIS
+        Registered nodes that run as a Hyper-V guest on a registered host, with the data a
+        power-on needs: sshHost, vmName and the dynamic-memory bounds.
+
+    .DESCRIPTION
+        server-236 is a Hyper-V guest on HP-1. HP-1 has ~16 GB total and the guest used to
+        request 8 GB of STATIC memory, so Start-VM failed with 0x8007000E (not enough memory)
+        and the control-plane member stayed off. The fix is to set dynamic memory BEFORE the
+        start, so those numbers live in homelab-nodes.json instead of inside a script.
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject[]])]
+    param(
+        [Parameter()]
+        [switch]$Refresh
+    )
+
+    $nodes = @(Get-HomelabNodes -Refresh:$Refresh | Where-Object {
+            $_.PSObject.Properties['hypervisor'] -and $_.hypervisor.PSObject.Properties['vmName'] -and $_.hypervisor.vmName
+        })
+    return @($nodes | ForEach-Object {
+            [pscustomobject]@{
+                Name                       = $_.name
+                Ip                         = $_.ip
+                SshHost                    = [string]$_.hypervisor.sshHost
+                VmName                     = [string]$_.hypervisor.vmName
+                StartupMemoryMB            = [int]$_.hypervisor.startupMemoryMB
+                MinimumMemoryMB            = [int]$_.hypervisor.minimumMemoryMB
+                MaximumMemoryMB            = [int]$_.hypervisor.maximumMemoryMB
+                AutomaticStartDelaySeconds = [int]$_.hypervisor.automaticStartDelaySeconds
+            }
+        })
+}
+
 function Get-HomelabApiServer {
     <#
     .SYNOPSIS
@@ -346,6 +382,7 @@ Export-ModuleMember -Function @(
     'Get-ProtectedNodeNames',
     'Test-ProtectedNode',
     'Test-NeverPowerOffNode',
+    'Get-HypervisorGuestNode',
     'Get-HomelabApiServer',
     'Get-HomelabNodeIpMap'
 )

@@ -1,10 +1,11 @@
 ﻿#Requires -Version 7.0
 # Start-K3sHomelab.ps1  (full recovery by default)
 # Restores cluster capacity after a power-down. Every recovery phase runs by default:
-# uncordon Ready nodes -> recover the cluster core (CoreDNS/Traefik/metrics-server) ->
-# recover the Longhorn control plane and instance-managers -> clear multipathd ->
-# purge stranded/zombie pods -> repair Longhorn -> restore faulted volumes from backup
-# (only with -Force) -> recycle CSI plugins ->
+# power on the registered Hyper-V guest (server-236 on HP-1, with dynamic memory set
+# BEFORE the start) -> uncordon Ready nodes -> recover the cluster core (CoreDNS/Traefik/
+# metrics-server) -> recover the Longhorn control plane and instance-managers -> clear
+# multipathd -> purge stranded/zombie pods -> repair Longhorn -> restore faulted volumes
+# from backup (only with -Force) -> recycle CSI plugins ->
 # engine-frontend recovery for dead /dev/longhorn devices ->
 # serialized workload reconcile -> PDB-aware rebalance -> verify.
 # Use the -Skip* switches to opt out of individual phases.
@@ -24,12 +25,13 @@
 .DESCRIPTION
     The whole recovery runs by default, so a bare 'Start-K3sHomelab.ps1' performs:
 
-        uncordon Ready nodes -> recover the cluster core (CoreDNS/Traefik/metrics-server/
-        local-path-provisioner) -> recover the Longhorn control plane and instance-managers ->
-        clear multipathd -> purge stranded/zombie pods -> repair Longhorn -> restore faulted
-        volumes from their newest Longhorn backup when a kubernetes1..kubernetes6 worker is
-        down (requires -Force) -> recycle CSI plugins -> serialized workload reconcile ->
-        PDB-aware rebalance -> verify
+        power on the registered Hyper-V guest (server-236 on HP-1, dynamic memory configured
+        before the start) -> uncordon Ready nodes -> recover the cluster core (CoreDNS/
+        Traefik/metrics-server/local-path-provisioner) -> recover the Longhorn control plane
+        and instance-managers -> clear multipathd -> purge stranded/zombie pods -> repair
+        Longhorn -> restore faulted volumes from their newest Longhorn backup when a
+        kubernetes1..kubernetes6 worker is down (requires -Force) -> recycle CSI plugins ->
+        serialized workload reconcile -> PDB-aware rebalance -> verify
 
     A power-cycle leaves the cluster core half-dead in a specific way: the API comes back but
     CoreDNS does not, Longhorn's own managers then cannot resolve their webhook service, no
@@ -41,6 +43,16 @@
     (before any mutation) and in verification. Quorum is 2 of 3: a NotReady member is
     survivable but leaves zero margin, which is stated explicitly rather than inferred from
     'kubectl get nodes' looking green.
+
+    Guest power-on preflight: server-236 is a Hyper-V VM on HP-1, and HP-1's Start-VM used to
+    fail with 0x8007000E ("not enough memory") while the VM asked for its old 8 GB STATIC
+    allocation. A reboot of HP-1 therefore left a control-plane member off. The preflight
+    connects over 'ssh <sshHost>' (the durable reverse tunnel: 'ssh hp-1'), switches the guest
+    to dynamic memory (2-8 GB, 4 GB startup) BEFORE it starts it, and sets the guest to start
+    with the host. Both facts come from 'hypervisor' in WindowsLab/homelab-nodes.json - no
+    node, VM name or memory value is hardcoded here. The preflight is idempotent: a guest
+    whose node is already Ready is never touched, and a guest that is already Running is never
+    stopped or restarted to change its memory.
 
     Individual phases are opt-OUT via -SkipPlatformRepair, -SkipMultipathRepair,
     -SkipStorageRepair, -SkipRestartWorkloads and -SkipRebalance. The older opt-in switches
@@ -186,6 +198,15 @@
 .PARAMETER DryRun
     Show every action that would be taken without performing any mutation.
 
+.PARAMETER SkipGuestPowerOn
+    Opt OUT of the Hyper-V guest power-on preflight: no 'ssh hp-1', no memory change and no
+    Start-VM. It runs by default, because a reboot of HP-1 otherwise leaves server-236 - a
+    control-plane member and the registry host - powered off.
+
+.PARAMETER GuestReadyTimeoutSeconds
+    How long to wait for a guest that was just started to report Ready before the recovery
+    continues and reports it. Default: 300 (a measured start is ~75 s). 0 disables the wait.
+
 .PARAMETER FailOnDegraded
     Exit 2 when the post-run verification still finds degraded workloads.
 
@@ -253,8 +274,11 @@
               (without it the run still detects and reports the exact restore plan).
     Exit codes: 0 = healthy, 1 = fatal error, 2 = completed with degraded workloads
                 (only when -FailOnDegraded is supplied).
-    Safety: this script never powers nodes on or off. Power the hardware on first, then run
-            this script to uncordon and reconcile.
+    Safety: this script never powers a node off and never restarts one. It powers ON only the
+            Hyper-V guests registered in WindowsLab/homelab-nodes.json (server-236 on HP-1),
+            after switching the guest to dynamic memory so the start cannot fail on host RAM.
+            Power the rest of the hardware on first, then run this script to uncordon and
+            reconcile.
     Restore safety: restoring a volume from backup permanently discards every write made
             after that backup. -Force is that acknowledgement; the phase never runs silently.
 #>
@@ -359,6 +383,13 @@ param(
     [Parameter(HelpMessage = 'Send WoL magic packets to nodes with a registered MAC before recovery.')]
     [switch]$WakeNodes,
 
+    [Parameter(HelpMessage = 'Opt OUT of the Hyper-V guest power-on preflight (server-236 on HP-1). It runs by default.')]
+    [switch]$SkipGuestPowerOn,
+
+    [Parameter()]
+    [ValidateRange(0, 1800)]
+    [int]$GuestReadyTimeoutSeconds = 300,
+
     [Parameter(HelpMessage = 'Restart manifest written by the minimal shutdown; used to restore scaled-down workloads.')]
     [string]$Manifest,
 
@@ -426,6 +457,9 @@ $DoPlatformRepair    = -not $SkipPlatformRepair
 $DoMultipathRepair   = -not $SkipMultipathRepair
 $DoRebalance         = -not $SkipRebalance
 $DoStaleAttachmentCleanup = -not $SkipStaleAttachmentCleanup
+# Powering on the registered Hyper-V guest is part of a reboot recovery: HP-1's Start-VM
+# cannot satisfy the guest's old static 8 GB request (0x8007000E), so memory is set first.
+$DoGuestPowerOn = -not $SkipGuestPowerOn
 # Restoring a faulted volume from backup is destructive (writes after the backup are lost),
 # so it needs BOTH storage repair and the explicit -Force acknowledgement.
 $DoFaultedVolumeRestore = $Force -and (-not $SkipFaultedVolumeRestore) -and $DoStorageRepair
@@ -631,6 +665,138 @@ function Invoke-KubectlMutation {
         Add-Action -Type "$ActionType-failed" -Target $Target -Detail (($result.Output | Out-String).Trim())
     }
     return $result.Ok
+}
+
+# ── Hyper-V guest power-on (server-236 on HP-1) ────────────────────────
+function Invoke-HypervisorGuestStart {
+    <#
+    .SYNOPSIS
+        Sets Hyper-V dynamic memory on a registered guest and starts it, over 'ssh <sshHost>'.
+
+    .DESCRIPTION
+        server-236 is a Hyper-V guest on HP-1. HP-1 has ~16 GB total and the guest used to ask
+        for 8 GB of STATIC memory, so Start-VM failed with 0x8007000E ("not enough memory in
+        the system to start the virtual machine") and the control-plane member stayed off. The
+        memory (2-8 GB dynamic, 4 GB startup) is configured BEFORE Start-VM, and the guest is
+        set to start with the host (AutomaticStartAction Start) so an HP-1 reboot brings it
+        back on its own.
+
+        A guest that is already Running is never stopped or restarted: the function only
+        reports its state, and refuses to switch a running static-memory guest (Hyper-V cannot
+        apply that while the VM is on).
+
+        The remote script is sent as -EncodedCommand. Inline -Command quoting through ssh is
+        mangled on this host; base64 contains no characters the remote shell can touch.
+
+    .OUTPUTS
+        Ok, State, DynamicMemoryEnabled, StartupMB, MinimumMB, MaximumMB, AutomaticStartAction,
+        Changed, Message.
+    #>
+    [CmdletBinding(SupportsShouldProcess = $true)]
+    param(
+        [Parameter(Mandatory)][string]$NodeName,
+        [Parameter(Mandatory)][string]$SshHost,
+        [Parameter(Mandatory)][string]$VmName,
+        [Parameter(Mandatory)][int]$StartupMemoryMB,
+        [Parameter(Mandatory)][int]$MinimumMemoryMB,
+        [Parameter(Mandatory)][int]$MaximumMemoryMB,
+        [Parameter()][int]$AutomaticStartDelaySeconds = 30
+    )
+
+    $description = "set dynamic memory on Hyper-V guest '$VmName' (${MinimumMemoryMB}-${MaximumMemoryMB} MB, ${StartupMemoryMB} MB startup) on '$SshHost' and start it"
+
+    if ($script:DryRun) {
+        Write-Info "[DRY-RUN] would $description"
+        Add-Action -Type 'dry-run' -Target $NodeName -Detail $description
+        return [pscustomobject]@{
+            Ok = $true; State = 'Unknown'; DynamicMemoryEnabled = $false; StartupMB = $StartupMemoryMB
+            MinimumMB = $MinimumMemoryMB; MaximumMB = $MaximumMemoryMB; AutomaticStartAction = ''
+            Changed = $false; Message = 'dry-run'
+        }
+    }
+    if (-not $PSCmdlet.ShouldProcess($description, "ssh $SshHost")) {
+        Add-Action -Type 'skipped' -Target $NodeName -Detail $description
+        return [pscustomobject]@{
+            Ok = $false; State = ''; DynamicMemoryEnabled = $false; StartupMB = 0; MinimumMB = 0
+            MaximumMB = 0; AutomaticStartAction = ''; Changed = $false; Message = 'skipped by ShouldProcess'
+        }
+    }
+    if (-not (Get-Command ssh -ErrorAction SilentlyContinue)) {
+        Add-Action -Type 'guest-power-on-failed' -Target $NodeName -Detail 'ssh not found in PATH'
+        return [pscustomobject]@{
+            Ok = $false; State = ''; DynamicMemoryEnabled = $false; StartupMB = 0; MinimumMB = 0
+            MaximumMB = 0; AutomaticStartAction = ''; Changed = $false; Message = 'ssh not found in PATH'
+        }
+    }
+
+    # Values are interpolated as numbers: Set-VMMemory takes bytes, not a '4096MB' string.
+    $remoteScript = @"
+`$ErrorActionPreference = 'Stop'
+`$vm = Get-VM -Name '$VmName' -ErrorAction Stop
+`$changed = `$false
+`$wantStartup = [uint64]${StartupMemoryMB} * 1MB
+`$wantMinimum = [uint64]${MinimumMemoryMB} * 1MB
+`$wantMaximum = [uint64]${MaximumMemoryMB} * 1MB
+if (`$vm.State -ne 'Running') {
+    if (-not `$vm.DynamicMemoryEnabled -or [uint64]`$vm.MemoryStartup -ne `$wantStartup -or [uint64]`$vm.MemoryMinimum -ne `$wantMinimum -or [uint64]`$vm.MemoryMaximum -ne `$wantMaximum) {
+        Set-VMMemory -VMName '$VmName' -DynamicMemoryEnabled `$true -StartupBytes `$wantStartup -MinimumBytes `$wantMinimum -MaximumBytes `$wantMaximum
+        `$changed = `$true
+    }
+}
+elseif (-not `$vm.DynamicMemoryEnabled) {
+    throw 'guest is Running with static memory - dynamic memory is applied the next time it is off'
+}
+if (`$vm.AutomaticStartAction -ne 'Start') {
+    Set-VM -Name '$VmName' -AutomaticStartAction Start -AutomaticStartDelay $AutomaticStartDelaySeconds
+    `$changed = `$true
+}
+if (`$vm.State -ne 'Running') { Start-VM -Name '$VmName' }
+`$after = Get-VM -Name '$VmName'
+[pscustomobject]@{
+    State                = `$after.State.ToString()
+    DynamicMemoryEnabled = `$after.DynamicMemoryEnabled
+    StartupMB            = [int]([uint64]`$after.MemoryStartup / 1MB)
+    MinimumMB            = [int]([uint64]`$after.MemoryMinimum / 1MB)
+    MaximumMB            = [int]([uint64]`$after.MemoryMaximum / 1MB)
+    AutomaticStartAction = `$after.AutomaticStartAction.ToString()
+    Changed              = `$changed
+} | ConvertTo-Json -Compress
+"@
+
+    $encoded = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($remoteScript))
+    $output = & ssh -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 $SshHost "powershell -NoProfile -NonInteractive -EncodedCommand $encoded" 2>&1
+    $code = $LASTEXITCODE
+    $text = (($output | Out-String).Trim())
+    if ($code -ne 0) {
+        $message = if ($text) { $text } else { "ssh/powershell exited $code with no output" }
+        Add-Action -Type 'guest-power-on-failed' -Target $NodeName -Detail $message
+        return [pscustomobject]@{
+            Ok = $false; State = ''; DynamicMemoryEnabled = $false; StartupMB = 0; MinimumMB = 0
+            MaximumMB = 0; AutomaticStartAction = ''; Changed = $false; Message = $message
+        }
+    }
+
+    $parsed = $null
+    $jsonLines = @($output | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ -like '{*}' })
+    if ($jsonLines.Count -gt 0) {
+        try { $parsed = $jsonLines[-1] | ConvertFrom-Json } catch { $parsed = $null }
+    }
+    $detail = ('state={0} dynamic={1} memory={2}-{3} MB startup={4} MB automaticStart={5}' -f `
+            (Get-Prop $parsed 'State' 'unknown'), (Get-Prop $parsed 'DynamicMemoryEnabled' $false), `
+        (Get-Prop $parsed 'MinimumMB' 0), (Get-Prop $parsed 'MaximumMB' 0), `
+        (Get-Prop $parsed 'StartupMB' 0), (Get-Prop $parsed 'AutomaticStartAction' 'unknown'))
+    Add-Action -Type 'guest-power-on' -Target $NodeName -Detail $detail
+    return [pscustomobject]@{
+        Ok                   = $true
+        State                = [string](Get-Prop $parsed 'State' '')
+        DynamicMemoryEnabled = [bool](Get-Prop $parsed 'DynamicMemoryEnabled' $false)
+        StartupMB            = [int](Get-Prop $parsed 'StartupMB' 0)
+        MinimumMB            = [int](Get-Prop $parsed 'MinimumMB' 0)
+        MaximumMB            = [int](Get-Prop $parsed 'MaximumMB' 0)
+        AutomaticStartAction = [string](Get-Prop $parsed 'AutomaticStartAction' '')
+        Changed              = [bool](Get-Prop $parsed 'Changed' $false)
+        Message              = $detail
+    }
 }
 
 function Get-MinutesSince {
@@ -2827,6 +2993,7 @@ if ($WhatIfPreference) {
 # Make the effective run plan explicit - the point of the default is that a bare run does
 # everything, so the only interesting output here is what has been opted out of.
 $phasePlan = @(
+    "power on Hyper-V guest nodes    : $(if ($DoGuestPowerOn) { 'ON (dynamic memory first)' } else { 'SKIPPED (-SkipGuestPowerOn)' })"
     "uncordon Ready nodes            : ON (always)"
     "platform core + DNS recovery    : $(if ($DoPlatformRepair) { 'ON' } else { 'SKIPPED (-SkipPlatformRepair)' })"
     "Longhorn control-plane recovery : $(if ($DoStorageRepair) { 'ON' } else { 'SKIPPED (-SkipStorageRepair)' })"
@@ -3012,6 +3179,59 @@ if ($ExpectedServer -and $actualServer -and $actualServer -ne $ExpectedServer) {
     throw "Cluster identity mismatch: kubeconfig points at '$actualServer' but the registry expects '$ExpectedServer'. Refusing to continue. Pass -ExpectedServer only if you are certain."
 }
 Write-Ok "Cluster identity verified: $actualServer"
+
+# ── Guest power-on preflight (server-236 on HP-1) ───────────────────────────
+# A reboot of HP-1 used to leave server-236 OFF: the guest asked for 8 GB of STATIC memory
+# and Start-VM failed with 0x8007000E ("not enough memory"). Dynamic memory is set on the
+# host BEFORE the start, and the guest is set to start with the host. Both node and host
+# facts come from the registry ('hypervisor' in homelab-nodes.json), never from a literal.
+$guestNodes = @(Get-HypervisorGuestNode)
+if ($DoGuestPowerOn -and $guestNodes.Count -gt 0) {
+    Write-Step "Guest power-on - $($guestNodes.Count) registered Hyper-V guest(s)"
+    $guestState = Get-NodeState -NodeObjects (Get-K8sJson -KubectlArgs @('get', 'nodes')) `
+        -ProtectedNodes $protectedNodes -ExpectedNodes $targetNodes
+    foreach ($guest in $guestNodes) {
+        Test-Budget "powering on guest $($guest.Name)"
+        if ($guestState.Contains($guest.Name) -and $guestState[$guest.Name].Ready) {
+            Write-Ok "$($guest.Name) is already Ready - guest '$($guest.VmName)' on '$($guest.SshHost)' is left untouched."
+            continue
+        }
+
+        Write-Info "$($guest.Name) is not Ready - configuring dynamic memory and starting guest '$($guest.VmName)' on '$($guest.SshHost)'."
+        $start = Invoke-HypervisorGuestStart -NodeName $guest.Name -SshHost $guest.SshHost -VmName $guest.VmName `
+            -StartupMemoryMB $guest.StartupMemoryMB -MinimumMemoryMB $guest.MinimumMemoryMB `
+            -MaximumMemoryMB $guest.MaximumMemoryMB -AutomaticStartDelaySeconds $guest.AutomaticStartDelaySeconds
+        if (-not $start.Ok) {
+            Write-Bad "Guest start failed for $($guest.Name): $($start.Message)"
+            Add-Finding "Hyper-V guest start failed for $($guest.Name) on $($guest.SshHost): $($start.Message)"
+            continue
+        }
+        Write-Ok "Guest '$($guest.VmName)' on '$($guest.SshHost)': $($start.Message)"
+        if ($script:DryRun -or $GuestReadyTimeoutSeconds -le 0) { continue }
+
+        # A measured cold start from Start-VM to a Ready node is ~75 s.
+        Write-Info "Waiting up to $GuestReadyTimeoutSeconds s for $($guest.Name) to rejoin as Ready..."
+        $waitUntil = (Get-Date).AddSeconds($GuestReadyTimeoutSeconds)
+        $rejoined = $false
+        while ((Get-Date) -lt $waitUntil) {
+            Test-Budget "waiting for $($guest.Name) to become Ready"
+            Start-Sleep -Seconds 10
+            $guestState = Get-NodeState -NodeObjects (Get-K8sJson -KubectlArgs @('get', 'nodes')) `
+                -ProtectedNodes $protectedNodes -ExpectedNodes $targetNodes
+            if ($guestState.Contains($guest.Name) -and $guestState[$guest.Name].Ready) { $rejoined = $true; break }
+        }
+        if ($rejoined) {
+            Write-Ok "$($guest.Name) is Ready"
+        }
+        else {
+            Write-Warn "$($guest.Name) did not become Ready within $GuestReadyTimeoutSeconds s - the recovery continues and reports it."
+            Add-Finding "$($guest.Name) did not become Ready within $GuestReadyTimeoutSeconds s after its guest was started."
+        }
+    }
+}
+elseif (-not $DoGuestPowerOn) {
+    Write-Info 'Guest power-on preflight skipped (-SkipGuestPowerOn).'
+}
 
 # ── etcd lineage / env preflight (read-only, fail fast) ──────────────────────
 # A 0-byte k3s.service.env makes a bare `k3s server` bootstrap its own single-node

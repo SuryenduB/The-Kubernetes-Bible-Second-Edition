@@ -88,9 +88,17 @@ same registry field for its poweroff step.
 ## Step 2: How to Start the Cluster
 
 > **Important:** `Start-K3sHomelab.ps1` restores **capacity** (uncordon + reconcile). It does **not**
-> power the hardware on - there is no Wake-on-LAN in it. Power the physical nodes on first
+> power physical hardware on - there is no Wake-on-LAN in it. Power the physical nodes on first
 > (power buttons), or run the script with `-WaitForNodesMinutes <n>` so it waits for nodes
 > that are still booting.
+>
+> The one exception is the Hyper-V guest `server-236` on HP-1. Before recovery the script logs in
+> to the host (`ssh hp-1`) and sets dynamic memory (2-8 GB, 4 GB startup) **before** it runs
+> `Start-VM`, then waits up to 300 s for the node to be Ready. This is why an HP-1 reboot no longer
+> leaves a control-plane member off: the old 8 GB static request failed `Start-VM` with
+> `0x8007000E` (not enough host memory). The guest is also set to start with the host. Both facts
+> (host alias, VM name, memory bounds) live under `hypervisor` in `WindowsLab/homelab-nodes.json`;
+> use `-SkipGuestPowerOn` to opt out.
 
 1. Physically power on the nodes you want running, then execute the recovery (dry-run first is free):
    ```powershell
@@ -120,6 +128,8 @@ same registry field for its poweroff step.
 | `-FaultedVolumeRestoreNodes <names>` | Override which down nodes trigger the restore phase (default: the `kubernetes1`-`kubernetes6` workers from the registry). |
 | `-RestoreReplicaCount <n>` | Replica count written onto restored volumes (default `3`). |
 | `-FailOnDegraded` | Exit `2` when degraded workloads remain (for automation). |
+| `-SkipGuestPowerOn` | Opt out of the Hyper-V guest power-on preflight (`server-236` on HP-1). Runs by default. |
+| `-GuestReadyTimeoutSeconds <n>` | How long to wait for a just-started guest to report Ready (default `300`, `0` disables). |
 
 Faulted-volume restore: when a `kubernetes1`-`kubernetes6` worker is NotReady and a Longhorn
 volume is `faulted` with no live replica left, the run names its newest backup. Without `-Force`

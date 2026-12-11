@@ -126,8 +126,16 @@
       "sshUser": "SuryenduB",
       "neverCordon": true,
       "neverPowerOff": false,
-      "notes": "2nd K3s server (embedded etcd), joined 2026-09-19. HP-1 host. Also runs the local Docker registry on :5000 (pinned by kube-system/registry-fixer), so it must not be wiped.",
-      "mac": "00:15:5D:00:78:2E"
+      "notes": "2nd K3s server (embedded etcd), joined 2026-09-19. Hyper-V guest named 'Ubuntu' on HP-1 (see 'hypervisor'); reach HP-1 with the reverse tunnel alias hp-1. Also runs the local Docker registry on :5000 (pinned by kube-system/registry-fixer), so it must not be wiped. Dynamic memory since 2026-12-11: the old 8 GB STATIC request made Start-VM fail with 0x8007000E (not enough host memory) and left this control-plane member off after an HP-1 reboot.",
+      "mac": "00:15:5D:00:78:2E",
+      "hypervisor": {
+        "sshHost": "hp-1",
+        "vmName": "Ubuntu",
+        "startupMemoryMB": 4096,
+        "minimumMemoryMB": 2048,
+        "maximumMemoryMB": 8192,
+        "automaticStartDelaySeconds": 30
+      }
     },
     {
       "name": "server-252",

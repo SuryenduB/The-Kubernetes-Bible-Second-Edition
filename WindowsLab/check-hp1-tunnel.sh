@@ -54,12 +54,15 @@ fi
 if [ $rc -eq 0 ]; then
     # Through the tunnel: is the persistence actually in place on HP-1?
     # HP-1's default shell is PowerShell, so statements are joined with ';' ('&' is not allowed).
+    # HP1-ReverseTunnel (AtLogOn) is deliberately Disabled; HP1-ReverseTunnel-Boot is the supervisor.
     info=$(ssh "${SSH_OPTS[@]}" "$ALIAS" \
-        'schtasks /query /tn HP1-ReverseTunnel /fo LIST | findstr /i "Status" ; tasklist /fi "imagename eq ssh.exe" | findstr /i ssh.exe' 2>/dev/null)
-    task=$(printf '%s' "$info" | tr -d '\r' | grep -i 'Status:' | sed 's/.*[Ss]tatus: *//; s/ *$//')
-    client=$(printf '%s' "$info" | tr -d '\r' | grep -ci 'ssh\.exe')
-    say "HP-1 autostart task" "${task:-NOT FOUND}"
-    [ "${client:-0}" -gt 0 ] && say "HP-1 tunnel client" "running" || say "HP-1 tunnel client" "NOT running"
+        'Write-Output ("boot=" + (Get-ScheduledTask -TaskName HP1-ReverseTunnel-Boot -ErrorAction SilentlyContinue).State) ; Write-Output ("watch=" + (Get-ScheduledTask -TaskName HP1-ReverseTunnel-Watchdog -ErrorAction SilentlyContinue).State) ; Write-Output ("ssh=" + @(Get-Process ssh -ErrorAction SilentlyContinue).Count)' 2>/dev/null | tr -d '\r')
+    task=$(printf '%s\n' "$info" | sed -n 's/^boot=//p' | head -1)
+    watch=$(printf '%s\n' "$info" | sed -n 's/^watch=//p' | head -1)
+    client=$(printf '%s\n' "$info" | sed -n 's/^ssh=//p' | head -1)
+    say "HP-1 supervisor task" "${task:-NOT FOUND} (HP1-ReverseTunnel-Boot, SYSTEM, boot)"
+    say "HP-1 watchdog task" "${watch:-NOT FOUND} (HP1-ReverseTunnel-Watchdog, 5-min)"
+    [ "${client:-0}" -gt 0 ] && say "HP-1 tunnel client" "running ($client)" || say "HP-1 tunnel client" "NOT running"
     [ "$key_state" = "unrestricted" ] && echo "  warning: authorized_keys line is not limited to permitlisten=\"2222\""
     echo
     echo "verdict: HEALTHY"
@@ -77,12 +80,13 @@ fi
 
 if [ "$listening" -eq 0 ]; then
     echo "verdict: DOWN — this Mac is ready (key registered), but nothing is dialing in from HP-1."
-    echo "         Either HP-1 is logged off (the HP1-ReverseTunnel task is AtLogOn only), the task is"
-    echo "         gone, or its client keeps failing. This Mac cannot see HP-1 while 2222 is closed, so"
-    echo "         look from HP-1's console (Chrome Remote Desktop):"
-    echo "           schtasks /query /tn HP1-ReverseTunnel /fo LIST"
-    echo "           type C:\\ProgramData\\hp1bridge\\tunnel.log     (last error wins; empty = never ran)"
-    echo "           Get-Content C:\\ProgramData\\hp1bridge\\tunnel.ps1 | Select-String -- '-R'"
+    echo "         HP-1 runs headless on purpose: HP1-ReverseTunnel-Boot (SYSTEM, at boot) loops"
+    echo "         C:\\ProgramData\\hp1bridge\\system\\tunnel-boot.cmd, trying the LAN first"
+    echo "         (macbookpro@192.168.0.9) and Tailscale second. No logged-in user is required, so"
+    echo "         a login is NOT the first suspect. Both paths ride HP-1's Ethernet, so check that"
+    echo "         link first, then the task, from HP-1's console (Chrome Remote Desktop):"
+    echo "           schtasks /query /tn HP1-ReverseTunnel-Boot /fo LIST"
+    echo "           type C:\\ProgramData\\hp1bridge\\system\\tunnel-boot.cmd"
     recent=$(log show --last 10m --predicate 'process == "sshd"' 2>/dev/null | grep -iE 'publickey|forward|bind|2222' | tail -3)
     if [ -n "$recent" ]; then
         echo "         sshd on this Mac logged (last 10 min):"
