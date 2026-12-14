@@ -1,6 +1,6 @@
 # 📚 Homelab Media Deployment Plan: AudioBookShelf + Calibre-Web
 
-**Target Cluster**: K3s v1.34.5+k3s1 (8 nodes + Longhorn + Tailscale)
+**Target Cluster**: K3s v1.37.3+k3s1 (10 nodes: 3 control-plane/etcd + 7 workers + Longhorn + Tailscale) — updated 2026-12-14
 **Date**: 2026-04-05
 
 ---
@@ -15,7 +15,7 @@
                        │
                        ▼
 ┌─────────────────────────────────────────────────────────────┐
-│  k3s Cluster (7 workers + 1 control-plane)                   │
+│  k3s Cluster (10 nodes: 3 CP + 7 workers)                    │
 │  ┌───────────────────────────────────────────────────────┐  │
 │  │  Traefik Ingress Controller (built-in)                 │  │
 │  └───────────────────────────────────────────────────────┘  │

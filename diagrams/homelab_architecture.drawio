@@ -27,43 +27,39 @@
       <mxGeometry x="20" y="40" width="960" height="430" as="geometry"/>
     </mxCell>
 
-    <mxCell id="nuc" value="&lt;b&gt;NUC&lt;/b&gt; (control-plane)&lt;br&gt;192.168.0.21&lt;br&gt;2C/4T, 7.7 GiB RAM&lt;br&gt;v1.34.5+k3s1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="nodepool">
+    <mxCell id="nuc" value="&lt;b&gt;NUC&lt;/b&gt; (control-plane)&lt;br&gt;192.168.0.21&lt;br&gt;2C/4T, 7.7 GiB RAM&lt;br&gt;v1.37.3+k3s1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="nodepool">
       <mxGeometry x="20" y="40" width="190" height="120" as="geometry"/>
     </mxCell>
 
-    <mxCell id="k1" value="&lt;b&gt;kubernetes1&lt;/b&gt;&lt;br&gt;192.168.0.19&lt;br&gt;4C/4T, 15 GiB&lt;br&gt;v1.34.5+k3s1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="nodepool">
+    <mxCell id="k1" value="&lt;b&gt;kubernetes1&lt;/b&gt;&lt;br&gt;192.168.0.19&lt;br&gt;4C/4T, 15 GiB&lt;br&gt;v1.37.3+k3s1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="nodepool">
       <mxGeometry x="240" y="40" width="165" height="120" as="geometry"/>
     </mxCell>
 
-    <mxCell id="k2" value="&lt;b&gt;kubernetes2&lt;/b&gt;&lt;br&gt;192.168.0.20&lt;br&gt;4C/4T, 15 GiB&lt;br&gt;v1.34.5+k3s1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="nodepool">
+    <mxCell id="k2" value="&lt;b&gt;kubernetes2&lt;/b&gt;&lt;br&gt;192.168.0.20&lt;br&gt;4C/4T, 15 GiB&lt;br&gt;v1.37.3+k3s1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="nodepool">
       <mxGeometry x="420" y="40" width="165" height="120" as="geometry"/>
     </mxCell>
 
-    <mxCell id="k3" value="&lt;b&gt;kubernetes3&lt;/b&gt;&lt;br&gt;192.168.0.22&lt;br&gt;2C/4T, 15 GiB&lt;br&gt;v1.34.5+k3s1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="nodepool">
+    <mxCell id="k3" value="&lt;b&gt;kubernetes3&lt;/b&gt;&lt;br&gt;192.168.0.22&lt;br&gt;2C/4T, 15 GiB&lt;br&gt;v1.37.3+k3s1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="nodepool">
       <mxGeometry x="600" y="40" width="165" height="120" as="geometry"/>
     </mxCell>
 
-    <mxCell id="k4" value="&lt;b&gt;kubernetes4&lt;/b&gt;&lt;br&gt;192.168.0.23&lt;br&gt;4C/4T, 7.7 GiB&lt;br&gt;v1.34.5+k3s1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="nodepool">
+    <mxCell id="k4" value="&lt;b&gt;kubernetes4&lt;/b&gt;&lt;br&gt;192.168.0.23&lt;br&gt;4C/4T, 7.7 GiB&lt;br&gt;v1.37.3+k3s1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="nodepool">
       <mxGeometry x="780" y="40" width="165" height="120" as="geometry"/>
     </mxCell>
 
-    <mxCell id="k5" value="&lt;b&gt;kubernetes5&lt;/b&gt;&lt;br&gt;192.168.0.24&lt;br&gt;2C/4T, 7.7 GiB&lt;br&gt;v1.34.5+k3s1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="nodepool">
+    <mxCell id="k5" value="&lt;b&gt;kubernetes5&lt;/b&gt;&lt;br&gt;192.168.0.24&lt;br&gt;2C/4T, 7.7 GiB&lt;br&gt;v1.37.3+k3s1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="nodepool">
       <mxGeometry x="240" y="200" width="165" height="120" as="geometry"/>
     </mxCell>
 
-    <mxCell id="k6" value="&lt;b&gt;kubernetes6&lt;/b&gt;&lt;br&gt;192.168.0.25&lt;br&gt;2C/4T, 15 GiB&lt;br&gt;v1.34.5+k3s1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="nodepool">
+    <mxCell id="k6" value="&lt;b&gt;kubernetes6&lt;/b&gt;&lt;br&gt;192.168.0.25&lt;br&gt;2C/4T, 15 GiB&lt;br&gt;v1.37.3+k3s1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="nodepool">
       <mxGeometry x="420" y="200" width="165" height="120" as="geometry"/>
     </mxCell>
 
-    <mxCell id="k7" value="&lt;b&gt;kubernetes7&lt;/b&gt;&lt;br&gt;192.168.0.27&lt;br&gt;2C/4T, 7.7 GiB&lt;br&gt;v1.34.6+k3s1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="nodepool">
-      <mxGeometry x="600" y="200" width="165" height="120" as="geometry"/>
-    </mxCell>
-
-    <mxCell id="k8" value="&lt;b&gt;kubernetes8-debian&lt;/b&gt;&lt;br&gt;192.168.0.28&lt;br&gt;4C/4T, 3.8 GiB&lt;br&gt;v1.34.6+k3s1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="nodepool">
+    <mxCell id="k8" value="&lt;b&gt;kubernetes8-debian&lt;/b&gt;&lt;br&gt;192.168.0.27&lt;br&gt;4C/4T, 3.8 GiB&lt;br&gt;v1.37.3+k3s1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="nodepool">
       <mxGeometry x="780" y="200" width="165" height="120" as="geometry"/>
     </mxCell>
 
-    <mxCell id="versions" value="Version state: 7 nodes on v1.34.5 + 2 nodes on v1.34.6" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="nodepool">
+    <mxCell id="versions" value="Version state: all 10 active nodes on v1.37.3+k3s1 (kubernetes7 decommissioned)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="nodepool">
       <mxGeometry x="20" y="350" width="920" height="50" as="geometry"/>
     </mxCell>
 
@@ -147,7 +143,7 @@
       <mxGeometry x="580" y="40" width="540" height="45" as="geometry"/>
     </mxCell>
 
-    <mxCell id="r3" value="3) Align K3s versions (upgrade remaining v1.34.5 nodes)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#b85450;" vertex="1" parent="risks">
+    <mxCell id="r3" value="3) No version drift: all active nodes on v1.37.3+k3s1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#b85450;" vertex="1" parent="risks">
       <mxGeometry x="1140" y="40" width="540" height="45" as="geometry"/>
     </mxCell>
 

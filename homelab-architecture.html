@@ -65,7 +65,7 @@
         <div class="pulse-dot"></div>
         <h1>K3s Homelab Architecture</h1>
       </div>
-      <p class="subtitle">11-node K3s cluster on bare-metal Ubuntu hosts • physical LAN 192.168.0.0/24 • Longhorn + NFS storage • Tailscale + Cloudflare exposure</p>
+      <p class="subtitle">10-node K3s cluster (11 including decommissioned kubernetes7) on bare-metal Ubuntu hosts • K3s v1.37.3+k3s1 on all active nodes • server-252: Ubuntu 24.04.5 / kernel 6.8 • physical LAN 192.168.0.0/24 • Longhorn + NFS storage • Tailscale + Cloudflare exposure</p>
     </div>
 
     <div class="diagram-container">
@@ -133,13 +133,13 @@
         <rect x="530" y="160" width="200" height="72" rx="6" fill="rgba(6, 78, 59, 0.4)" stroke="#34d399" stroke-width="1.5"/>
         <text x="630" y="184" fill="white" font-size="11" font-weight="600" text-anchor="middle">server-252</text>
         <text x="630" y="200" fill="#94a3b8" font-size="9" text-anchor="middle">192.168.0.252 • control-plane</text>
-        <text x="630" y="215" fill="#94a3b8" font-size="8" text-anchor="middle">Ubuntu 20.04 • ssh: suryendub • VM k3s-master-2 on ThinkCentre .170</text>
+        <text x="630" y="215" fill="#94a3b8" font-size="8" text-anchor="middle">Ubuntu 24.04.5 • kernel 6.8 • ssh: suryendub • VM k3s-master-2 on ThinkCentre .170</text>
         <text x="630" y="228" fill="#94a3b8" font-size="8" text-anchor="middle">neverCordon</text>
 
         <text x="760" y="180" fill="#94a3b8" font-size="9">3× control plane (etcd + kube-apiserver)</text>
-        <text x="760" y="196" fill="#94a3b8" font-size="8">survivors during power-down: nuc, kubernetes5,</text>
-        <text x="760" y="210" fill="#94a3b8" font-size="8">kubernetes7, server-236, server-252</text>
-        <text x="760" y="224" fill="#94a3b8" font-size="8">kubernetes7: neverPowerOff (broken switch)</text>
+        <text x="760" y="196" fill="#94a3b8" font-size="8" text-anchor="middle">survivors during power-down: nuc, kubernetes5,</text>
+        <text x="760" y="210" fill="#94a3b8" font-size="8" text-anchor="middle">server-236, server-252 (3/3 etcd quorum)</text>
+        <text x="760" y="224" fill="#94a3b8" font-size="8" text-anchor="middle">kubernetes7: decommissioned 2026-10-17 (broken switch)</text>
 
         <!-- Workers -->
         <rect x="70" y="244" width="146" height="60" rx="6" fill="rgba(6, 78, 59, 0.4)" stroke="#34d399" stroke-width="1.5"/>
@@ -170,8 +170,8 @@
 
         <rect x="1042" y="244" width="146" height="60" rx="6" fill="rgba(6, 78, 59, 0.4)" stroke="#34d399" stroke-width="1.5"/>
         <text x="1115" y="266" fill="white" font-size="10" font-weight="600" text-anchor="middle">kubernetes7</text>
-        <text x="1115" y="281" fill="#94a3b8" font-size="8" text-anchor="middle">.26 • worker (survivor)</text>
-        <text x="1115" y="295" fill="#fb7185" font-size="7" text-anchor="middle">neverPowerOff</text>
+        <text x="1115" y="281" fill="#94a3b8" font-size="8" text-anchor="middle">.26 • decommissioned</text>
+        <text x="1115" y="295" fill="#fb7185" font-size="7" text-anchor="middle">removed 2026-10-17</text>
 
         <rect x="1204" y="244" width="146" height="60" rx="6" fill="rgba(6, 78, 59, 0.4)" stroke="#34d399" stroke-width="1.5"/>
         <text x="1277" y="266" fill="white" font-size="10" font-weight="600" text-anchor="middle">kubernetes8-debian</text>
@@ -179,7 +179,7 @@
 
         <!-- ================= K3S CLUSTER / WORKLOADS ================= -->
         <rect x="30" y="390" width="1340" height="560" rx="12" fill="rgba(251, 191, 36, 0.05)" stroke="#fbbf24" stroke-width="1" stroke-dasharray="8,4"/>
-        <text x="44" y="410" fill="#fbbf24" font-size="10" font-weight="600">K3s cluster "k3s-homelab" — 11 nodes, workloads by namespace</text>
+        <text x="44" y="410" fill="#fbbf24" font-size="10" font-weight="600">K3s cluster "k3s-homelab" — 10 nodes, workloads by namespace</text>
         <text x="44" y="426" fill="#fbbf24" font-size="8">deploy: kubectl apply -k ./kubernetes-manifests (top-level kustomization aggregates all apps)</text>
 
         <!-- Row: Frontend / UI -->
@@ -437,7 +437,7 @@
           <h3>Operational guardrails</h3>
         </div>
         <ul>
-          <li>• kubernetes7 neverPowerOff (broken switch); nuc/server-236/252 neverCordon</li>
+          <li>• kubernetes7 decommissioned 2026-10-17 (broken switch); nuc/server-236/252 neverCordon</li>
           <li>• SSH case-sensitive: suryendub vs SuryenduB on servers</li>
           <li>• Shutdown must run detached: pwsh ... shutdown_homelab.ps1 -Force</li>
           <li>• cloudflare/ manifests stay out of the top-level kustomization</li>
@@ -447,7 +447,7 @@
     </div>
 
     <p class="footer">
-      K3s Homelab • 11 nodes • generated from kubernetes-manifests/ + WindowsLab/homelab-nodes.json • October 2026
+      K3s Homelab • 10 active nodes (11 including decommissioned kubernetes7) • generated from kubernetes-manifests/ + WindowsLab/homelab-nodes.json • December 2026
     </p>
   </div>
 </body>

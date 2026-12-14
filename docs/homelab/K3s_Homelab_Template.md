@@ -1,9 +1,11 @@
 # K3s homelab
 
-**Updated:** 2026-12-06
+**Updated:** 2026-12-14
 **Scope:** Cluster architecture, application access, infrastructure, storage, and dated audit snapshots. Sections marked as snapshots retain their observation dates.
-**K3s baseline:** `v1.34.6+k3s1`; current versions were not checked during the 2026-10-18 host inspection.
+**K3s baseline:** `v1.34.6+k3s1` at the 2026-10-18 inspection; current is `v1.37.3+k3s1` (2026-12-14).
 **New:** NetBox DCIM/IPAM added to `netbox` namespace with PostgreSQL and Redis dependencies.
+
+> **Current status (2026-12-14):** K3s `v1.37.3+k3s1` on all 10 active nodes (`nuc`, `server-236`, `server-252` + `kubernetes1-6`, `kubernetes8-debian`); `server-252` is Ubuntu 24.04.5 / kernel 6.8 / cgroup v2. The 2026-10-18 inspection snapshot above remains historical.
 
 ---
 
@@ -44,7 +46,7 @@ Use these runbooks for cluster operations:
 
 ### Cluster configuration
 
-- **Version baseline:** K3s `v1.34.6+k3s1`, documented on all nodes.
+- **Version baseline:** K3s `v1.34.6+k3s1` at the 2026-10-18 inspection; `v1.37.3+k3s1` on all 10 active nodes since 2026-12-14 (`server-252`: Ubuntu 24.04.5 / kernel 6.8 / cgroup v2).
 - **Node inventory:** 10 nodes, 3 control-plane members and 7 workers. `kubernetes7` was decommissioned on 2026-10-17.
 - **Readiness:** all 11 nodes were Ready on 2026-09-20. Readiness of the remaining 10 was not checked during the 2026-10-18 host inspection.
 - **Network:** flat LAN, `192.168.0.0/24`.

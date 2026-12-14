@@ -5,6 +5,10 @@
 **Date**: 2026-09-19  
 **Combines**: `docs/homelab/K3s_Homelab_Template.md` • `docs/operations/k3s-control-plane-ha-runbook.md` • `docs/operations/cluster-resilience-2026-09-06.md` • `docs/homelab/backups/Backup_Strategy.md`
 
+> **Current status (2026-12-14):** The plan's `.249`/ThinkCentre targets were not used. The cluster now has three embedded-etcd servers (`nuc`, `server-236`, `server-252`), all on `v1.37.3+k3s1`; `server-252` is Ubuntu 24.04.5 / kernel 6.8 / cgroup v2 (upgraded 2026-12-14). Current state: `k3s-homelab-optimisation/docs/current-state.md`.
+>
+> Sections quoting `v1.34.5`/`v1.34.6`, Ubuntu 20.04/kernel 5.4, and the `.249` targets are the original 2026-09-19 design and are superseded by the 2026-12-14 state above; they are retained for history.
+
 ---
 
 ## Implementation status (2026-09-20)

@@ -228,6 +228,21 @@ Configuring OpenSSH on the five physical Windows machines uses the common local 
 **`SuryenduB`**. This work is **unrelated to the AD/CrossHost networking above** — do not conflate
 the two, and do not treat an SSH problem as a lab-network problem.
 
+The `SuryenduB` password is stored in the SecretStore vault `LocalStore` as **`windows-homelab-ssh`**
+(stored 2026-12-12; it is *not* the Linux sudo password `k3s-homelab-sudo`). Claim it without
+writing it to a file:
+
+```powershell
+$ss = Get-Secret -Name windows-homelab-ssh -Vault LocalStore
+$env:SSHPASS = [System.Net.NetworkCredential]::new('', $ss).Password
+sshpass -e ssh SuryenduB@192.168.0.122 "shutdown /s /f /t 10"
+```
+
+Notes from the 2026-12-12 power-down: `HP-2` `.122` and the Lenovo `.170` accept the command as
+shown. `DELL-1` `.123` printed its shutdown reason-code table and stayed up when ` /c "<comment>"`
+was appended; the plain form above worked. Give each host 60–90 s and confirm with
+`nc -z <ip> 22` before moving on.
+
 Confirmed working on HP-1:
 
 ```text

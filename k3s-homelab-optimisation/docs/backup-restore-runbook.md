@@ -131,7 +131,7 @@ If `nuc` suffered catastrophic hardware failure and Ubuntu has been freshly inst
 
 1. **Install Matching K3s Version:**
    ```bash
-   curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION="v1.34.6+k3s1" sh -s - server --cluster-init
+   curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION="v1.37.3+k3s1" sh -s - server --cluster-init
    sudo systemctl stop k3s
    ```
 

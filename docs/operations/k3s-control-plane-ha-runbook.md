@@ -97,7 +97,7 @@ token, pinned to the cluster's version:
 sudo k3s etcd-snapshot save --name pre-join-<host>
 
 # on the new server (as root)
-curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION='v1.34.6+k3s1' sh -s - server \
+curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION='v1.37.3+k3s1' sh -s - server \
   --server https://192.168.0.21:6443 \
   --token '<read from protected secret storage>' \
   --node-ip <new-server-ip> --node-external-ip <new-server-ip> \

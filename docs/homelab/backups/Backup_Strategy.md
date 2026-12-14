@@ -72,7 +72,7 @@ Known design limits (accepted, not oversights):
   (server `token`, `node-token`, `tls/`, `cred/` — 63 entries incl. server-ca/client-ca), restored
   by the script before the db. Same-CA + same-token restore ⇒ workers rejoin transparently.
   Latest snapshot's `state.db` copy independently verified: `integrity_check: ok`, 3849 kine rows,
-  16 namespaces. Pin rebuild installs to the running K3s version (v1.34.6+k3s1 at validation).
+  16 namespaces. Pin rebuild installs to the running K3s version (v1.37.3+k3s1 at validation).
 
 ## 3. Longhorn volume backup (the data)
 
