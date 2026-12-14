@@ -36,7 +36,7 @@ param(
     [string]$NodeName,
     [string]$Token = '',
     [string]$ServerUrl = 'https://192.168.0.21:6443',
-    [string]$K3sVersion = 'v1.34.6+k3s1',
+    [string]$K3sVersion = 'v1.37.3+k3s1',
     [switch]$DryRun,
     [switch]$Force
 )

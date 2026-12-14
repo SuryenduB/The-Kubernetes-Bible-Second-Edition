@@ -2,6 +2,10 @@
 
 **Document Description:** Controlled K3s upgrade runbook with documented control-plane interruption for the current single-server topology.
 
+> **Current topology (2026-12-14):** 3 embedded-etcd servers (`nuc`, `server-236`, `server-252`) + 7 workers, all on `v1.37.3+k3s1`. This runbook documents the single-server upgrade path; for the current HA topology use the checksum-verified binary-replacement procedure (snapshot → verify → back up binary → install → restart → Ready) one server at a time, then workers, stepwise 1.35 → 1.36 → 1.37. See `docs/operations/k3s-control-plane-ha-runbook.md` and `docs/homelab/homelab-control-plane-ha-plan.md`.
+>
+> The 2026-12-14 rollout used checksum-verified binary replacement (back up `/usr/local/bin/k3s`, install the new binary, restart the service) rather than re-running the installer, preserving the existing unit/config. The installer path below is for rebuilds.
+
 ---
 
 ## 1. Architecture Context & Service Interruption Notice
@@ -23,9 +27,9 @@
 
 | Component | Measured Live Version | Upgrade Channel / Target |
 | :--- | :--- | :--- |
-| **K3s Control Plane** | `v1.34.6+k3s1` | Stable Channel |
-| **Kubernetes Core API** | `v1.34.6` | Stable Channel |
-| **Containerd Runtime** | `2.2.2-bd1.34` | Bundled with K3s binary |
+| **K3s Control Plane** | `v1.37.3+k3s1` | Stable Channel |
+| **Kubernetes Core API** | `v1.37.3` | Stable Channel |
+| **Containerd Runtime** | `v2.3.7-k3s1` | Bundled with K3s binary |
 | **Control Plane Node OS** | Ubuntu 24.04.2 LTS (`nuc`) | Ubuntu 24.04 LTS HWE |
 | **Worker Node OS** | Ubuntu 24.04.2 LTS (`kubernetes1`–`6`) | Ubuntu 24.04 LTS HWE |
 | **Persistent Storage** | Longhorn `v1.8.1` | Managed via `longhorn-system` |
@@ -51,7 +55,7 @@ Before initiating any binary upgrade or reboot, complete and verify the followin
    Label or save a dedicated rollback snapshot explicitly named with the current version tag:
    ```bash
    # On nuc (via secure askpass / stdin execution)
-   k3s etcd-snapshot save --name "pre-upgrade-v1.34.6-rollback"
+   k3s etcd-snapshot save --name "pre-upgrade-v1.37.3-rollback"
    ```
 
 4. **Longhorn Storage Health Check:**
@@ -156,15 +160,15 @@ Immediately halt the upgrade sequence if any of the following occur:
 If stopping conditions are triggered during Phase 1 (server upgrade):
 
 1. **Downgrade K3s Server Binary:**
-   Re-install the previous known-good binary version (`v1.34.6+k3s1`):
+   Re-install the previous known-good binary version (`v1.36.7+k3s1`):
    ```bash
-   INSTALL_K3S_VERSION="v1.34.6+k3s1" sh -s - server
+   INSTALL_K3S_VERSION="v1.36.7+k3s1" sh -s - server
    ```
 2. **Restore etcd Datastore (if corrupted):**
    If the datastore failed to start or suffered schema corruption:
    ```bash
    sudo systemctl stop k3s
-   sudo k3s server --cluster-reset --cluster-reset-restore-path=/var/lib/rancher/k3s/server/db/snapshots/pre-upgrade-v1.34.6-rollback
+   sudo k3s server --cluster-reset --cluster-reset-restore-path=/var/lib/rancher/k3s/server/db/snapshots/pre-upgrade-v1.37.3-rollback
    sudo systemctl start k3s
    ```
 3. **Validate Restored Cluster State:**

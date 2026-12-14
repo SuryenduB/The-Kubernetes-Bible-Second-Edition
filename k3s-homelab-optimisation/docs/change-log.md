@@ -4,6 +4,15 @@ Chronological audit log of platform engineering inspections, discoveries, valida
 
 ---
 
+## 2026-12-14: K3s 1.37.3 / Ubuntu 24.04 upgrade
+
+- **server-252 OS:** Ubuntu 20.04 → 22.04.5 → 24.04.5 via `do-release-upgrade`; rebooted to kernel 6.8.0-155-generic and cgroup v2. Snapshots: `pre-server252-os-upgrade-*`, `pre-server252-2404-upgrade-*`, `pre-server252-reboot-*`.
+- **K3s:** stepwise `1.34.6 → 1.35.11 → 1.36.7 → 1.37.3` on all 10 nodes (server-252 first, then `nuc`/`server-236`, then the seven workers), checksum-verified binary replacement with backups; etcd snapshots before each step.
+- **Verification:** 10/10 nodes Ready `v1.37.3+k3s1`, `/readyz` ok, no Pending pods, all Deployments/StatefulSets at desired replicas, all Longhorn volumes healthy/attached, etcd snapshots succeeding (3/3).
+- **Docs/pins:** `current-state.md`, upgrade runbook, HA plan, inventory/group vars, backup/restore pins, `homelab-nodes.json`, diagrams, changelog, progress. No commit.
+
+---
+
 ## 2026-10-17: Ralph Loop Iteration 1 — backup detection repair (commit 877ecc1)
 
 - **F-08 (new):** `backup-daily-check` CronJob had failed daily since 2026-09-17: the Kuma 2.x

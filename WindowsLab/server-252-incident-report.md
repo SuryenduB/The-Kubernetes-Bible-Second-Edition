@@ -5,6 +5,8 @@
 **Severity:** High
 **Status:** RECOVERED — node is Back Online in cluster, beszel-agent restarted
 
+> **2026-12-14 update:** server-252 was upgraded from Ubuntu 20.04 to Ubuntu 24.04.5 (kernel 6.8.0-155-generic, cgroup v2) and its K3s binary from v1.34.6 to v1.37.3+k3s1. The cluster is 10/10 Ready, `/readyz` ok, and no Pending pods. This report remains the 2026-09-20 outage record.
+
 ---
 
 ## Incident Timeline

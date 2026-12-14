@@ -4,13 +4,15 @@
 **Post-Execution Updates:** 2026-10-17 — APP-01…APP-05 applied & verified live; see `change-log.md` §7–§9.  
 **Cluster Name:** `k3s-homelab`  
 **API Server Endpoint:** `https://192.168.0.21:6443`  
-**K3s Version:** `v1.34.6+k3s1`  
-**Container Runtime:** `containerd://2.2.2-bd1.34`  
+**K3s Version:** `v1.37.3+k3s1`  
+**Container Runtime:** `containerd://v2.3.7-k3s1`  
 **Installed CNI:** Flannel (`flannel.1` overlay VXLAN, MTU 1450)  
 **Cluster CIDR:** `10.42.0.0/16`  
 **Service CIDR:** `10.43.0.0/16`  
 **Cluster DNS:** `10.43.0.10` (CoreDNS)  
-**Active Nodes:** 7 Ubuntu nodes (1 Server / Control Plane, 6 Agents / Workers)
+**Active Nodes:** 10 nodes (3 control-plane/etcd servers, 7 workers)
+
+**Post-Upgrade State (2026-12-14):** all 10 nodes on `v1.37.3+k3s1`; three embedded-etcd servers (`nuc`, `server-236`, `server-252`) with 3/3 quorum; `server-252` OS upgraded from Ubuntu 20.04 to 24.04.5 (kernel 6.8, cgroup v2). The sections below retain the 2026-10-17 assessment baseline.
 
 ---
 
@@ -26,12 +28,15 @@
 | **`kubernetes5`** | `192.168.0.24` | `worker` | Acer Veriton | Intel Core i3-4130 @ 3.40GHz (2C/4T) | 7.7 GiB / 4.5 GiB | WD Blue WD10EZEX (1TB HDD, ROTA=1) | 68G / 197G (37%) | 4.0G (0 used) |
 | **`kubernetes6`** | `192.168.0.25` | `worker` | Fujitsu ESPRIMO | Intel Core i3-4350T @ 3.10GHz (2C/4T) | 15.0 GiB / 12.0 GiB | Toshiba MQ02ABF0 (500GB HDD, ROTA=1) | 165G / 295G (59%) | 4.0G (0 used) |
 
-### Inactive / Stale Node Objects in Cluster
-Two node objects remain in Kubernetes metadata, both intentionally retained (expected to return):
-- `server-236` (`192.168.0.236`): Hyper-V VM host on HP-1. Cordoned, NotReady in K3s. Hosts local Docker registry on port 5000.
-- `server-252` (`192.168.0.252`): Hyper-V VM (`k3s-master`). Offline / NotReady,SchedulingDisabled.
+### Node Objects After the 2026-10-17 Assessment
 
-`kubernetes7` (dead hardware, broken power switch) and `kubernetes8-debian` (stale test node) were **fully decommissioned on 2026-10-17** (Kubernetes + Longhorn objects; see `change-log.md` §9).
+`server-236` (`192.168.0.236`) and `server-252` (`192.168.0.252`) are active control-plane/etcd servers (both Ready on v1.37.3 as of 2026-12-14). `kubernetes8-debian` (`192.168.0.27`) is the seventh worker (Debian 13, Ready). `kubernetes7` remains decommissioned (dead power switch); its objects were removed 2026-10-17.
+
+### Nodes Added After the 2026-10-17 Assessment
+
+- `server-236` (`192.168.0.236`): second embedded-etcd server, Hyper-V guest on HP-1, Ubuntu 24.04, Ready.
+- `server-252` (`192.168.0.252`): third embedded-etcd server, Hyper-V VM `k3s-master-2` on Lenovo `.170`, Ubuntu 24.04.5 / kernel 6.8 / cgroup v2, Ready.
+- `kubernetes8-debian` (`192.168.0.27`): seventh worker, Debian 13, Ready.
 
 ---
 
@@ -59,10 +64,10 @@ Two node objects remain in Kubernetes metadata, both intentionally retained (exp
 ## 3. Datastore and Control-Plane Topology
 
 - **Datastore Type:** Embedded etcd (migrated from SQLite on 2026-09-19).
-- **Cluster Members:** Single active voter (`nuc-1e55bd21`, ID `5e5bac64bb6a6190`).
-- **Quorum:** 1/1. Tolerates 0 failures. Loss of `nuc` stops API server.
+- **Cluster Members:** Three embedded-etcd servers: `nuc`, `server-236`, `server-252` (all voters, started).
+- **Quorum:** 3/3. Tolerates one failure. Loss of one server leaves 2/3 quorum.
 - **Snapshot Location:** `/var/lib/rancher/k3s/server/db/snapshots/`.
-- **Latest Snapshot:** `etcd-snapshot-nuc-1792188003` (Size: 225 MB, created 2026-10-17 00:00:03 CEST).
+- **Latest Snapshot:** `pre-cluster-1.37.3-nuc-1797264031` (52,621,344 bytes, 2026-12-14 17:00:31 +01:00). Pre-upgrade snapshots remain in the same directory.
 - **Control-Plane Workload Isolation:** `nuc` has no control-plane taints (`NoSchedule` is absent), but runs minimal user workloads due to Longhorn node exclusion.
 
 ---
@@ -88,3 +93,13 @@ Two node objects remain in Kubernetes metadata, both intentionally retained (exp
 - **Ingress Controller:** Traefik (packaged with K3s).
 - **Load Balancer:** K3s ServiceLB (Klipper LB DaemonSet binding ports 80/443 on worker nodes).
 - **Remote Access:** Tailscale Kubernetes Operator. 48 `ts-*` StatefulSets configured; the pods stuck `Terminating` on the offline `kubernetes7` were force-cleaned during its decommissioning on 2026-10-17.
+
+---
+
+## 6. 2026-12-14 Upgrade Record
+
+- **server-252 OS:** Ubuntu 20.04 → 22.04.5 → 24.04.5 via `do-release-upgrade`; rebooted to kernel `6.8.0-155-generic` and cgroup v2. Snapshots: `pre-server252-os-upgrade-*`, `pre-server252-2404-upgrade-*`, `pre-server252-reboot-*`.
+- **K3s:** stepwise `1.34.6 → 1.35.11 → 1.36.7 → 1.37.3` on all 10 nodes (server-252 first, then `nuc`/`server-236`, then the seven workers), checksum-verified binary replacement with backups; etcd snapshots before each step.
+- **Verification:** 10/10 nodes Ready `v1.37.3+k3s1`, `/readyz` ok, no Pending pods, all Deployments/StatefulSets at desired replicas, all Longhorn volumes healthy/attached, etcd snapshots succeeding (3/3).
+- **Snapshots:** `pre-cluster-1.36.7-nuc-1797263705`, `pre-cluster-1.37.3-nuc-1797264031`, plus the per-node snapshots listed above.
+- **Docs/pins updated:** current-state, upgrade runbook, HA plan, inventory/group vars, backup/restore pins, `homelab-nodes.json`, diagrams, change-log, and this file. No commit.
