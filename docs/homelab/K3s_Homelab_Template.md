@@ -429,10 +429,9 @@ still exits 5 at the final session-deletion step.
   * -Server DC1.mim.com` returns the domain users. `Get-ADTrust -Server DC1.mim.com` shows the
   reverse trust object. `Router1` initially did not answer ADWS queries (“Server instance not
   found on the given port”); a hard stop/start of `Router1` fixed it — after the restart,
-  `Get-ADDomain`/`Get-ADUser`/`Get-ADDomainController` via `Router1.mim.com` all succeed.
-  `Get-ADTrust -Server Router1.mim.com` returns an empty set because `Router1` is stale and has
-  not replicated the trust object (see “Router1 replication failure” below), not a cmdlet
-  visibility issue. Direct WinRM from the non-domain HP-1/DELL-1 hosts is still blocked (the
+  `Get-ADDomain`/`Get-ADUser`/`Get-ADDomainController` via `Router1.mim.com` all succeed;
+  after the rebuild `Get-ADTrust -Server Router1.mim.com` also returns `lab.local`
+  BiDirectional/ForestTransitive (re-verified 2026-12-15 ~09:52 guest time). Direct WinRM from the non-domain HP-1/DELL-1 hosts is still blocked (the
   server offers only Negotiate/Kerberos; Basic is not supported, and the hosts are not
   domain-joined); explicit `mim.com\LabAdmin` sessions from `DC01` return
   0x8009030e/Access Denied. The working `mim.com\Administrator` credential was recovered from the
@@ -440,16 +439,16 @@ still exits 5 at the final session-deletion step.
   `mim.com` domain block) and works for PSDirect on both `DC1` and `Router1`; the value is not
   reproduced in this document.
 - **Trust:** `nltest /sc_verify:mim.com` on `DC01` returns `Trust Verification Status = 0` and
-  `Trusted DC \\DC1.mim.com`; `Get-ADTrust` on `DC01`/`DC1` shows BiDirectional/ForestTransitive (Router1's `Get-ADTrust` returns empty; see below);
+  `Trusted DC \\DC1.mim.com`; `Get-ADTrust` on `DC01` shows the `mim.com` trust (BiDirectional/ForestTransitive), while `DC1`/`Router1` show the `lab.local` trust (BiDirectional/ForestTransitive);
   `netdom query trust /domain:mim.com` exits 0. `netdom trust lab.local /domain:mim.com /verify
   /twoway` (and the one-way form) exits 5 at “Deleting the session with \\DC1.mim.com”, after
   reading LSA policy on both sides — a netdom session-cleanup failure, not a trust-secret or
   ADWS failure. Treat `nltest /sc_verify` + `Get-ADTrust` + cross-forest reads as the
-  verification; `netdom /verify` is not reliable for this topology. `Get-ADTrust -Server
-  Router1.mim.com` returns an empty set because `Router1` has been out of replication since
-  2025-02-10 (error 8614) and never received the trust object; `DC1` (PDC, all FSMO roles) holds
-  the trust object. The earlier claim that replication metadata showed “no failures” was wrong;
-  `repadmin /showrepl` shows 344+ consecutive failures from `DC1` to `Router1`.
+  verification; `netdom /verify` is not reliable for this topology. Post-rebuild both `DC1` and
+  `Router1` hold the trust object and replication is clean in both directions (see “Post-rebuild
+  verification” below); the stale `Router1` state (out of replication since 2025-02-10, error
+  8614, 344+ consecutive failures) is historical and recorded under “Router1 replication failure
+  and rebuild”.
   The reverse direction was also tested with a direct LDAP read from `DC1` to
   `DC=lab,DC=local` filtered on `samAccountName=Administrator`; it returned
   `CN=Administrator,CN=Users,DC=lab,DC=local`, proving the reverse AD path. The
@@ -512,9 +511,12 @@ rollback):
    Default-First-Site-Name` succeeded on 2026-12-15 ~09:04 (guest time), then a reboot activated
    the DC role.
 4. Reinstalled the `DNS` role on `Router1`; created the AD-integrated `mim.com` zone
-   (`ReplicationScope Domain`, 50 records) and `_msdcs.mim.com` zone (`Forest`, 26 records) — the
-   old `lab.local` forest-scope forwarder zone to `10.250.250.10` replicated automatically.
-   DNS clients: `Lab0 0` = `192.168.11.3, 192.168.11.4`, `Default Switch WiFi 0` = `192.168.0.1`.
+   (`ReplicationScope Domain`, 50 records at creation) and `_msdcs.mim.com` zone (`Forest`, 26
+   records) — the old `lab.local` forest-scope forwarder zone to `10.250.250.10` replicated
+   automatically. Live record counts on 2026-12-15 ~09:52 guest time: `mim.com` = 56 and
+   `_msdcs.mim.com` = 26 (six records were added after promotion). DNS clients: `DC1` `Lab0 0` =
+   `127.0.0.1`; `Router1` `Lab0 0` = `192.168.11.3,192.168.11.4` and `Default Switch WiFi 0` =
+   `192.168.0.1`.
 5. Removed temporary credential/DSRM files from HP-1 (`C:\ProgramData\lab-temp`) and reset the
    Netlogon debug `DBFlag` to `0`.
 
@@ -533,9 +535,24 @@ Post-rebuild verification (2026-12-15 ~09:11–09:20 guest time):
 - Note: `lab.local` was only reachable from HP-1 after starting DELL-1's `DC01`/`ROUTER01`/`SRV01`
   VMs (they were Off during the rebuild); with them Running, Router1 resolves and verifies
   `lab.local` via the `lab.local` forwarder to `10.250.250.10`.
-- Still open: the `mim.com\Administrator` password remains in plaintext in
-  `C:\AutomatedLab\Labs\Lab0\Lab.xml`; vault/rotate only with explicit confirmation. `D:\` on HP-1
-  was not verified/scanned. Checkpoint `BeforeRepromote` on HP-1 is retained as rollback.
+- Re-verification / open items (2026-12-15 ~18:50 CET): `DC1` was Off at the 18:45 review and
+  was started then; it is Running (1,126,170,624 bytes) along with `Router1` (1,073,741,824),
+  `Ubuntu` (7,516,192,768); `CA-ISSUING`/`CA-ROOT` remain Off. Live `repadmin /replsummary` is
+  0/5 both directions; all FSMO roles on `DC1`; both DCs are GCs; `Get-ADTrust` on both shows
+  `lab.local` BiDirectional/ForestTransitive; `nltest /sc_verify:mim.com` and `/sc_verify:lab.local`
+  on `Router1` status 0; SRV and zone counts 56/26 as above. `D:\` does not exist on HP-1.
+  DELL-1 is reachable (`SuryenduB@192.168.0.123` with the `windows-homelab-ssh` vault entry);
+  `DC01`/`ROUTER01`/`SRV01` and `CA-ISSUING` are Running; `DC01` services/AD/trust/cross-forest/
+  DNS checks pass, including the `mim.com` conditional forwarder to
+  `10.250.250.11,192.168.11.3` and CrossHost `10.250.250.0/24` with no default gateway.
+  `ROUTER01` is role `Routing` (not a DC), reachable at `192.168.100.1`; DNS/53 is closed, so no
+  DNS forwarder is listening there. `netdom trust /verify` was not re-run in this review
+  (PowerShell Direct on DELL-1 became unavailable after the first session); the prior exit-5
+  session-cleanup result stands. Checkpoint `BeforeRepromote` on HP-1 still exists
+  (2026-12-15 07:06:46) and is retained as rollback. The `mim.com\Administrator` password remains
+  in plaintext in `C:\AutomatedLab\Labs\Lab0\Lab.xml` (value not reproduced); the IAMLab
+  definition at `C:\ProgramData\AutomatedLab\Labs\IAMLab\Lab.xml` also stores its lab credential
+  in plaintext. Vault/rotate only with explicit confirmation.
 
 ### Network infrastructure
 
