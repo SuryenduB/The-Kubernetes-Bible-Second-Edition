@@ -1,6 +1,6 @@
 # K3s homelab
 
-**Updated:** 2026-12-14
+**Updated:** 2026-12-15
 **Scope:** Cluster architecture, application access, infrastructure, storage, and dated audit snapshots. Sections marked as snapshots retain their observation dates.
 **K3s baseline:** `v1.34.6+k3s1` at the 2026-10-18 inspection; current is `v1.37.3+k3s1` (2026-12-14).
 **New:** NetBox DCIM/IPAM added to `netbox` namespace with PostgreSQL and Redis dependencies.
@@ -233,9 +233,9 @@ reflect the later result.
 | `server-236` (inventory K3s node / registry host) | `192.168.0.236` | Reachable | Authenticated as `SuryenduB` | **Identity conflict:** live hostname is `install-Virtual-Machine`, Linux x86_64, kernel `7.0.0-38-generic`; inventory/documentation calls this `server-236`. Physical/VM mapping and all remaining profile: Not verified. Preserve the conflict until independently reconciled. |
 | `server-252` (K3s node / VM) | `192.168.0.252` | Reachable | Authenticated as `suryendub` | Guest hostname `k3s-master`; Linux x86_64, kernel `5.4.0-216-generic`. The ThinkCentre at `.170` independently reports its Hyper-V VM `k3s-master-2` Running (Generation 2, 2 vCPU, 3 GiB startup memory), matching the documented parent/guest relationship. Guest OS release, readiness, Longhorn state, and workloads: Not verified. |
 | QNAP NAS `NASECDE55` | `192.168.0.128` | Reachable | Authenticated as documented `admin` | Hostname `NASECDE55`; Linux ARMv7l, kernel `3.2.26`. NAS firmware, disks, shares, services, backup/monitoring configuration: Not verified; the single permitted login was used by the identity probe. |
-| HP-1 physical Windows host | `192.168.0.103` (wired); `192.168.0.120` (Wi-Fi) | No reply on `.103`; `.120` not re-probed | SSH available only via the reverse tunnel on `127.0.0.1:2222`; authenticated as `SuryenduB` 2026-12-06 | LAN `.103` does not answer TCP/22 now; `.120` was not re-probed. The reverse tunnel from HP-1 to this Mac works and logs in as `desktop-32drfm7\suryendub`; hostname `DESKTOP-32DRFM7`, Windows 10 Pro build `19045`, HP EliteBook 840 G3. The ARP entry for `.120` does not establish current interface state. Hosted VMs and remaining Windows configuration: Not verified. |
+| HP-1 physical Windows host | `192.168.0.103` (wired); `192.168.0.120` (Wi-Fi) | No reply on `.103`; `.120` not re-probed | SSH available only via the reverse tunnel on `127.0.0.1:2222`; authenticated as `SuryenduB` 2026-12-06 | LAN `.103` does not answer TCP/22 now; `.120` was not re-probed. The reverse tunnel from HP-1 to this Mac works and logs in as `desktop-32drfm7\suryendub`; hostname `DESKTOP-32DRFM7`, Windows 10 Pro build `19045`, HP EliteBook 840 G3. The ARP entry for `.120` does not establish current interface state. Hosted VMs enumerated 2026-12-15 through the reverse tunnel (5 VMs — see the Hyper-V inventory below); `DC1`/`Router1`/`Ubuntu` are Running and `CA-ROOT`/`CA-ISSUING` are Off after the 2026-12-15 start/memory changes. Remaining Windows configuration not re-audited. |
 | HP-2 physical Windows host | `192.168.0.122` | Reachable | Authenticated as `SuryenduB`; SSH re-verified 2026-12-06; 2026-10-18 PowerShell inventory completed | Hostname `DESKTOP-EAJUV53`; Windows 10 Home, version `10.0.19045`/build `19045`; HP Notebook; Intel Celeron N3050, 2 cores; 8,440,266,752 bytes RAM (~7.86 GiB); booted 2026-10-03 22:24 CEST; C: NTFS, 127.3 GB total / 90.2 GB free. Ethernet is Up at `.122`, MAC `FC-3F-DB-86-1A-81`, gateway `.1`; Wi-Fi is Disconnected. SSHD is Running/Automatic and listens on TCP 22; `beszel-agent` listens on 45876. Hyper-V cmdlet returned no host VM inventory; Docker, Podman, and containerd commands were not found in the current user's PATH. Filtered scheduled-task results included `MareBackup`; its action/target was not inspected. No K3s role or hosted VM was observed. |
-| DELL-1 physical Windows host | `192.168.0.123` | Reachable | Authenticated as `SuryenduB`; SSH and identity verified 2026-12-06 | SSH OK on `.123` as `desktop-9acv9gd\suryendub`; Windows 10 Pro build `18363`; Dell Vostro 470. The first 2026-12-06 attempt timed out and a later one connected (possible reboot or transient). Windows configuration and hosted VMs: Not verified. |
+| DELL-1 physical Windows host | `192.168.0.123` (LAN) and `10.250.250.5` (CrossHost, secondary) | Reachable | Authenticated as `SuryenduB`; SSH and identity verified 2026-12-06; addressing re-verified 2026-12-15 | SSH OK on `.123` as `desktop-9acv9gd\suryendub`; Windows 10 Pro build `18363`; Dell Vostro 470. The first 2026-12-06 attempt timed out and a later one connected (possible reboot or transient). `.123` answers on the LAN (gateway `192.168.0.1`, internet/DNS working); `10.250.250.5` remains as a secondary CrossHost management address on the same `vEthernet (External)` vNIC, and IPv6 is `2a02:8109:f58d:1800:27:3847:8c67:a50f`. SSH as `SuryenduB` with the shared lab password (`windows-homelab-ssh`); both addresses verified 2026-12-15. 4 VMs enumerated 2026-12-15 — `CA-ISSUING` was Running and `DC01`/`ROUTER01`/`SRV01` were Off; all four are Running after the 2026-12-15 start (see the Hyper-V inventory and the AD section below). |
 | Lenovo ThinkCentre physical Windows host | `192.168.0.170` | Reachable | Authenticated as `SuryenduB`; SSH re-verified 2026-12-06; 2026-10-18 PowerShell inventory completed | Hostname `DESKTOP-F3QNNA5`; Windows 11 Pro, version `10.0.26200`/build `26200`; Lenovo model `10J0A0GPGE`; Intel Core i3-6100T, 2 cores/4 logical processors; 8,474,767,360 bytes RAM (~7.89 GiB); booted 2026-10-17 18:09 CEST; C: NTFS, 254.9 GB total / 163.9 GB free. `vEthernet (ExternalSwitch)` is Up at `.170`, MAC `00-23-24-BD-64-3F`; Tailscale IPv4 `100.120.142.61`; default gateway `.1`. Hyper-V services are running; VM `k3s-master-2` is Running, Generation 2, 2 vCPU, 3 GiB startup memory. SSHD listens on 22; VMMS listens on 2179; Tailscale daemon has listeners. Docker, Podman, and containerd commands were not found in the current user's PATH, while repository guidance says the host runs Podman; current Podman installation/runtime state therefore remains Not verified. No VM guest workload inventory or current K3s/Longhorn health was collected. |
 | Fujitsu ESPRIMO C720 physical Windows host | `192.168.0.75` | Reachable | Authenticated as `SuryenduB`; SSH and identity verified 2026-12-06 | SSH OK on `.75` as `desktop-8d64uc6\suryendub`; hostname `DESKTOP-8D64UC6`, Windows 10 Pro build `19045`, FUJITSU ESPRIMO C720; ARP entry `90:1B:0E:3C:59:08` ties the address to the host. Installed RAM (4 vs 8 GB note) and hosted services/VMs: Not verified. |
 
@@ -246,7 +246,10 @@ were not contacted because the supplied inventory and documentation did not esta
 ownership. Corrected PowerShell sessions verified HP-2 and ThinkCentre identities and the
 ThinkCentre's Hyper-V relationship to `server-252`. Existing host-key checking was not disabled.
 HP-1 is SSH-reachable only through its reverse tunnel (direct LAN 22 is filtered), and DELL-1
-answers on TCP/22; both were SSH-verified on 2026-12-06. The `.236`
+answers on TCP/22; both were SSH-verified on 2026-12-06. At the 2026-12-15 pass HP-1 was again
+reachable only through the tunnel. DELL-1 was first seen at `10.250.250.5` with `.123` not
+answering; on 2026-12-15 its LAN address `192.168.0.123`/gateway `192.168.0.1` was restored and
+both addresses were re-verified (see the note below). The `.236`
 live/inventory hostname conflict remains a blocker; all uncollected configuration, including
 Linux hardware/storage/network profiles, K3s readiness, Longhorn health, Linux-hosted containers,
 and live workload placement/dependencies, remains explicitly Not verified rather than inferred
@@ -267,6 +270,175 @@ from older snapshots.
 | **server-252** (`k3s-master`) | Ubuntu 20.04 | 2C/2T          | 3.0Gi (dyn)    | 124G (5% used)  | Control plane #3, Hyper-V VM |
 
 _This is a dated hardware snapshot, not a current health check. The `kubernetes7` row records the node before its 2026-10-17 decommissioning. Control-plane rows were added on 2026-09-20. `server-252` is a Hyper-V guest on the Lenovo ThinkCentre, an 8 GB host that runs Podman. The guest uses Dynamic Memory. Its log reported `Balloon floor reached`; the recorded recommendation was a 3 GB minimum and 6 GB maximum rather than a fixed 4 GB. HP-1 hardware was not re-audited in that snapshot. HP-1 hosts `server-236`._
+
+### Hyper-V virtual machine inventory (2026-12-15)
+
+Enumerated live over SSH from the hypervisors themselves with `Get-VM`, `Get-VMNetworkAdapter` and
+`Get-VMHardDiskDrive`. The table reflects the 2026-12-15 state after the Lab0/IAMLab VMs were
+started; the pre-start states are recorded in the notes. All three Hyper-V hosts were enumerated:
+HP-1 (5 VMs), the Lenovo (1), and DELL-1 (4).
+
+| Hyper-V host | Address | How it was reached | VMs enumerated |
+| --- | --- | --- | --- |
+| HP-1 (`DESKTOP-32DRFM7`) | `192.168.0.103` | Reverse tunnel `hp-1` (`127.0.0.1:2222`). Direct LAN unicast is blocked by the known I219-LM receive fault: ARP resolves, but ping and TCP/22 do not. | 5 |
+| Lenovo ThinkCentre (`DESKTOP-F3QNNA5`) | `192.168.0.170` | Direct SSH as `SuryenduB` | 1 |
+| DELL-1 (`DESKTOP-9ACV9GD`) | `192.168.0.123` (LAN, gw `192.168.0.1`) + `10.250.250.5` (CrossHost, secondary) on `vEthernet (External)`; IPv6 `2a02:8109:f58d:1800:27:3847:8c67:a50f` | Direct SSH as `SuryenduB` on `.123` (and via HP-1 jump on `.5`), shared lab password | 4 |
+
+| Host | VM | State | Gen | vCPU | Memory min / startup / max | Uptime | Autostart (action / delay / stop) | Disk |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| HP-1 | `CA-ISSUING` | Off | 2 | 2 | 2 GiB / 3 GiB / 4 GiB | — | Start / 15 s / ShutDown | `C:\AutomatedLab-VMs\CA-ISSUING\...avhdx` (differencing) |
+| HP-1 | `CA-ROOT` | Off | 2 | 2 | 1 GiB / 2 GiB / 3 GiB | — | Start / 15 s / ShutDown | `C:\AutomatedLab-VMs\CA-ROOT\...avhdx` (differencing) |
+| HP-1 | `DC1` | Running | 2 | 2 | 512 MiB / 1 GiB / 2 GiB | — | Start / 15 s / ShutDown | `C:\AutomatedLab-Vms\DC1\DC1.vhdx` |
+| HP-1 | `Router1` | Running | 2 | 2 | 512 MiB / 1 GiB / 1 TB | — | Start / 15 s / ShutDown | `C:\AutomatedLab-Vms\Router1\Router1.vhdx` |
+| HP-1 | `Ubuntu` (K3s `server-236`) | Running | 2 | 4 | 2 GiB / 4 GiB / 8 GiB | 22 h 04 min | Start / 30 s / Save | `C:\AutomatedLab-VMs\Ubuntu\Ubuntu\Virtual Hard Disks\Ubuntu.vhdx` |
+| Lenovo ThinkCentre | `k3s-master-2` (K3s `server-252`) | Running | 2 | 2 | 3 GiB / 3 GiB / 6 GiB | 19 h 07 min | Start / 0 s / ShutDown | `C:\ProgramData\Microsoft\Windows\Virtual Hard Disks\k3s-master-2_...avhdx` (differencing) |
+| DELL-1 | `CA-ISSUING` | Running | 2 | 2 | 1 GiB / 2 GiB / 4 GiB | 1 d 22 h 36 min | Start / 0 s / ShutDown | `C:\AutomatedLab-VMs\CA-ISSUING\...avhdx` (differencing) |
+| DELL-1 | `DC01` | Running | 2 | 1 | 512 MiB / 2 GiB / 1 TB | — | Start / 0 s / ShutDown | `C:\AutomatedLab-VMs\DC01\DC01.vhdx` |
+| DELL-1 | `ROUTER01` | Running | 2 | 1 | 512 MiB / 1 GiB / 1 TB | — | Start / 0 s / ShutDown | `C:\AutomatedLab-VMs\ROUTER01\ROUTER01.vhdx` |
+| DELL-1 | `SRV01` | Running | 2 | 2 | 512 MiB / 4 GiB / 1 TB | — | Start / 0 s / ShutDown | `C:\AutomatedLab-VMs\SRV01\SRV01.vhdx` |
+
+NIC assignments:
+
+| VM | Adapter | Switch | MAC |
+| --- | --- | --- | --- |
+| `CA-ISSUING` | `Network Adapter` | `Lab0` | `00155D9A0021` |
+| `CA-ISSUING` | `Mgmt` | `ALLovesLinux` | `00155D9A0121` |
+| `CA-ROOT` | `Network Adapter` | `Lab0` | `00155D9A0020` |
+| `CA-ROOT` | `Mgmt` | `ALLovesLinux` | `00155D9A0120` |
+| `DC1` | `Lab0` | `Lab0` | `0017FB000004` |
+| `DC1` | `CrossHost` | `WiFI External` | `00155D007831` |
+| `Router1` | `Lab0` | `Lab0` | `0017FB000005` |
+| `Router1` | `Default Switch` | `WiFi` | `0017FB000006` |
+| `Router1` | `CrossHost` | `WiFI External` | `00155D007830` |
+| `Ubuntu` | `Network Adapter` | `WiFI External` | `00155D00782E` |
+| `Ubuntu` | `Network Adapter` | `WiFI External` | `00155D00782F` |
+| `k3s-master-2` | `Network Adapter` | `ExternalSwitch` | `00155D00AA03` |
+| DELL-1 / `CA-ISSUING` | `Network Adapter` | `IAMLab` | `00155D007B04` |
+| DELL-1 / `DC01` | `IAMLab` | `IAMLab` | `0017FB000015` |
+| DELL-1 / `DC01` | `CrossHost` | `External` | `00155D007B02` |
+| DELL-1 / `ROUTER01` | `IAMLab` | `IAMLab` | `0017FB000013` |
+| DELL-1 / `ROUTER01` | `External` | `External` | `0017FB000014` |
+| DELL-1 / `ROUTER01` | `CrossHost` | `External` | `00155D007B01` |
+| DELL-1 / `SRV01` | `IAMLab` | `IAMLab` | `0017FB000016` |
+
+Notes:
+
+- HP-1 hosts both lab stacks: the `mim.com` `Lab0` environment (`DC1`, `Router1`, `Ubuntu`) and the
+  two stand-alone PKI guests (`CA-ROOT`, `CA-ISSUING`) described in `WindowsLab/README.md` §11.
+- `DC1` and `Router1` were **Off** at the original enumeration, although both carry
+  `AutomaticStartAction Start` with a 15 s delay. They were started on 2026-12-15 (`Router1`, then
+  `DC1`) and are Running. `DC1` initially failed at 1 GiB (`0x800705AA`) and 512 MiB
+  (`0x8007000E`) because HP-1 was out of RAM; after `CA-ROOT` was already Off and `CA-ISSUING`
+  was stopped, `DC1` started with dynamic memory 512 MiB min / 1 GiB startup / 2 GiB max. With
+  `DC1` Running, `DC01` can discover `mim.com` DCs through the trust, but AD management/trust
+  verification is still blocked (see the AD section below). This still reproduces the 2026-12-09
+  finding that HP-1 startup is not fully automatic: after a host reboot, `Lab0` VMs must be
+  started by hand (`Start-VM`). The host last booted 2026-12-14 04:30 (host-local time).
+- `k3s-master-2` is the only VM on the Lenovo and is the `server-252` control-plane member; it has a
+  single NIC on `ExternalSwitch`.
+- DELL-1 is the `IAMLab` (`lab.local`) host: `DC01`, `ROUTER01` and `SRV01` were **Off** at
+  inspection (each has `AutomaticStartAction Start`/0 s but was not started). They were started
+  on 2026-12-15 in the order `ROUTER01` → `DC01` → `SRV01` and are Running; `lab.local` is
+  available and `DC01` is verified. `CA-ISSUING` is Running on DELL-1 as well.
+- HP-1 `CA-ROOT` and `CA-ISSUING` are **Off**. `CA-ROOT` was Off before this work (stopped to
+  free RAM for `DC1`); `CA-ISSUING` was Running and was stopped to free additional RAM. Attempts
+  to set either to 1 GiB startup / 512 MiB min / 2 GiB max failed with
+  `Invalid startup memory amount assigned ... minimum 32 MB`; the memory devices need a manual
+  fix/reset before they can start.
+- **Duplicate `CA-ISSUING`:** HP-1's `CA-ISSUING` (Lab0, `00155D9A0021`, 2/3/4 GiB,
+  15 s delay) is now **Off**; DELL-1's `CA-ISSUING` (IAMLab, `00155D007B04`, 1/2/4 GiB,
+  0 s delay) is Running. Same name, different VM — likely a clone or stray; reconcile before
+  relying on either.
+- DELL-1 host facts: Windows 10 Pro `18363`, last boot 2026-12-13 13:45, `WORKGROUP\suryendub`,
+  Dell Vostro 470. Addressing on `vEthernet (External)`: `192.168.0.123/24` (LAN, gateway
+  `192.168.0.1`, internet/DNS working) plus `10.250.250.5/24` (CrossHost, secondary, no gateway);
+  the stale persistent route `10.250.250.0/24 via 192.168.100.1` was removed on 2026-12-15.
+  SSH as `SuryenduB` with the shared lab password (`windows-homelab-ssh`); both addresses verified.
+- Memory figures are `MemoryMinimum` / `MemoryStartup` / `MemoryMaximum` as reported by `Get-VM`.
+  The `...avhdx` files are differencing disks; `Get-VMHardDiskDrive` reports the leaf path, not the
+  parent chain.
+
+### Active Directory domains, domain controllers and trust (2026-12-15)
+
+Two AD domains are in use, each on a different Hyper-V host: `lab.local` (IAMLab) on DELL-1 and
+`mim.com` (Lab0) on HP-1. The table records the layout as of 2026-12-15, after the Lab0 and IAMLab
+VMs were started. `lab.local` is fully verified. `mim.com` is running and discoverable through the
+trust, but direct AD management and trust verification are blocked (see “Verification status”).
+
+#### Domains and domain controllers
+
+| Domain / forest | Host (Hyper-V) | DC | DC addresses | Domain identity / PDC | AD services | Verification status |
+| --- | --- | --- | --- | --- | --- | --- |
+| `lab.local` (IAMLab) | DELL-1 `DESKTOP-9ACV9GD` | `DC01` | `192.168.100.10` (IAMLab), `10.250.250.10` (CrossHost) | Windows2016Domain; PDC `DC01.lab.local` | DNS, KDC, Netlogon, NTDS Running | **Verified:** `Get-ADDomain`, `nltest /dsgetdc:lab.local`, DC list; single DC |
+| `mim.com` (Lab0) | HP-1 `DESKTOP-32DRFM7` | `DC1`, `Router1` | `DC1`: `192.168.11.3` (Lab0), `10.250.250.11` (CrossHost). `Router1`: `192.168.11.4` (Lab0), `192.168.0.115` (LAN), `10.250.250.2` (CrossHost) | Domain GUID `e7ac67c3-72d5-4a19-948f-7a1d1fe0a81f`; PDC/domain mode not confirmed | DCs Running; ADWS/management not reachable from the lab hosts | **Partial:** DCs Running and discoverable via the trust from `DC01`; direct AD management/trust verify blocked |
+
+- `DC01` is the only `lab.local` DC; `nltest /dsgetdc:lab.local` returns `\\DC01.lab.local`.
+- For `mim.com`, `DC01` resolves `Router1.mim.com` (`192.168.0.115`) and `DC1.mim.com`
+  (`10.250.250.11`) through the trust; both advertise GC/DC/LDAP/KDC/WRITABLE flags.
+- The `mim.com` NetBIOS name, domain mode and PDC were not confirmed; the domain GUID came from
+  the DC lookup.
+
+#### Domain-related VMs
+
+| Host | VM | Role | State | Memory min / startup / max | vCPU | Autostart | Disk |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| DELL-1 | `DC01` | `lab.local` DC | Running | 512 MiB / 2 GiB / 1 TB | 1 | Start / 0 s / ShutDown | `C:\AutomatedLab-VMs\DC01\DC01.vhdx` |
+| DELL-1 | `ROUTER01` | IAMLab router | Running | 512 MiB / 1 GiB / 1 TB | 1 | Start / 0 s / ShutDown | `C:\AutomatedLab-VMs\ROUTER01\ROUTER01.vhdx` |
+| DELL-1 | `SRV01` | IAMLab server | Running | 512 MiB / 4 GiB / 1 TB | 2 | Start / 0 s / ShutDown | `C:\AutomatedLab-VMs\SRV01\SRV01.vhdx` |
+| HP-1 | `DC1` | `mim.com` DC | Running | 512 MiB / 1 GiB / 2 GiB | 2 | Start / 15 s / ShutDown | `C:\AutomatedLab-Vms\DC1\DC1.vhdx` |
+| HP-1 | `Router1` | `mim.com` DC/GC and Lab0 router | Running | 512 MiB / 1 GiB / 1 TB | 2 | Start / 15 s / ShutDown | `C:\AutomatedLab-Vms\Router1\Router1.vhdx` |
+
+- `DC01` was started after `ROUTER01`; `SRV01` was started last. `DC1` was started after `Router1`.
+- `CA-ISSUING` on DELL-1 (IAMLab PKI) and `CA-ROOT`/`CA-ISSUING` on HP-1 (stand-alone PKI) are
+  covered in the Hyper-V inventory; they are not domain controllers.
+- `SRV01` answers on `192.168.100.20`; its CrossHost address was not confirmed (the
+  `10.250.250.20` probe did not answer).
+
+#### Trust
+
+| Trust | From | To | Direction | Object status | Verification |
+| --- | --- | --- | --- | --- | --- |
+| `mim.com` | `DC01` (`lab.local`) | `mim.com` | BiDirectional | Present; `Get-ADTrust` shows empty `FederationTrustStatus`/`Status` (not verified) | `netdom trust lab.local /domain:mim.com /verify /twoway` → exit 5 (LSA policy read on both sides, then fails); cross-domain WinRM → Access Denied; ADWS queries fail |
+
+- The reverse direction (a trust object on the `mim.com` side pointing at `lab.local`) was not
+  queried because `mim.com` management access is blocked.
+- `DC01` can resolve `mim.com` DCs through the trust, so the trust is partially functional at the
+  DC-lookup level. The trust secret/credential or ADWS/LSA state is the likely cause of the
+  verification/auth failures; this was not determined and no trust reset or credential change
+  was made.
+
+#### Verification log (2026-12-15)
+
+- **Started:** DELL-1 `ROUTER01` → `DC01` → `SRV01`; HP-1 `Router1` → `DC1`. All five domain
+  VMs are Running. `DC1` needed memory reallocation after HP-1 ran out of RAM.
+- **lab.local:** `DC01` services (`DNS`, `KDC`, `Netlogon`, `NTDS`) Running; `Get-ADDomain`
+  returns `lab.local`/`lab`/Windows2016/PDC `DC01.lab.local`; `nltest /dsgetdc:lab.local`
+  returns `\\DC01.lab.local`; `Get-ADDomainController -Filter *` lists only `DC01`.
+- **mim.com:** `DC1` and `Router1` Running; `DC01` resolves both through the trust and reports
+  the `mim.com` domain GUID; direct WinRM from the non-domain HP-1/DELL-1 hosts is blocked
+  (the server offers only Negotiate/Kerberos; Basic is not supported, and the hosts are not
+  domain-joined). Nested from `DC01` with `lab.local\LabAdmin` and with `mim.com\Administrator`
+  both returned Access Denied; `Get-ADDomain -Server mim.com`, `Get-ADDomainController -Server
+  mim.com`, and `sc.exe \\DC1\|Router1 query ADWS` failed.
+- **Trust:** `netdom trust ... /verify /twoway` exits 5 on both attempts (first against `DC1`,
+  then `Router1`), after reading LSA policy on each side. The trust object exists but is not
+  verified.
+- **HP-1 PKI:** `CA-ROOT` and `CA-ISSUING` are Off; memory reconfiguration to 1 GiB failed with
+  `Invalid startup memory amount assigned ... minimum 32 MB`. They need a manual memory fix/reset.
+
+#### Changes and limitations
+
+- VM states and `DC1` memory were changed on 2026-12-15: `CA-ISSUING` stopped to free RAM,
+  `DC1` set to 512 MiB min / 1 GiB startup / 2 GiB max, and the Lab0/IAMLab domain VMs started.
+  The Hyper-V inventory table reflects this post-start state.
+- WinRM **client** settings were changed on HP-1 and `DC01` to allow unencrypted client traffic
+  and add `192.168.0.115`/`10.250.250.11` to TrustedHosts. These are local client settings; revert
+  them if unencrypted WinRM client traffic is not desired.
+- Credentials: host SSH uses the `windows-homelab-ssh` vault entry; lab VMs use the shared
+  `LabAdmin` credential. No passwords are repeated in this section.
+- `lab.local` is fully verified; `mim.com` is running/discoverable but not fully verified; the
+  trust is not verified. Do not treat `mim.com` as fully managed until the trust/ADWS issue is
+  resolved.
 
 ### Network infrastructure
 

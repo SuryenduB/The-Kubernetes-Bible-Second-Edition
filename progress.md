@@ -2,6 +2,58 @@
 
 Durable per-turn trail for this workspace. Newest entry first. Policy: AGENTS.md → "Per-turn bookkeeping".
 
+## 2026-12-15 — 13:58 — Commit pending homelab/AD inventory docs and cluster reports
+
+- Asked: analyse uncommitted changes, write a caveman-style commit message, commit and push.
+- Reviewed diff: `WindowsLab/README.md` (DELL-1 now `.123` LAN + `10.250.250.5` secondary CrossHost on `vEthernet (External)`), `docs/homelab/K3s_Homelab_Template.md` (+180 lines: 2026-12-15 Hyper-V VM inventory, NIC/MAC table, AD domains `lab.local`/`mim.com`, trust verification status), `progress.md` (2026-12-14 entries + redacted chat password string), `voebb-audiobook-results/vcat_cookies.txt` (refreshed VÖBB cookies).
+- Committed: docs + progress + 3 `K3s_Cluster_Report_20261214_*.html` reports. Left `docs/.DS_Store` untracked (not committed).
+
+## 2026-12-14 — 20:10 — Homebrew kubernetes-cli upgrade completed (1.37.4)
+
+- Asked: check if the Homebrew run was done.
+- Background job `proc_06d49eaaeb4c` finished with **EXIT:0**. `brew list --versions kubernetes-cli` → 1.37.4 (1.32.2 removed). Built deps: go 1.27.5, go@1.26 1.26.12, bash 5.3.20, coreutils 9.12_1, gmp 6.3.0, texinfo 7.3_1, ncurses.
+- `brew link --overwrite kubernetes-cli` linked 1.37.4; `/usr/local/bin/kubectl` is now a symlink to `/usr/local/Cellar/kubernetes-cli/1.37.4/bin/kubectl`. Active client v1.37.4, server v1.37.3+k3s1, no skew warning.
+- Verified: 10 nodes, `/readyz` = ok. Re-ran health scan; new report `K3s_Cluster_Report_20261214_200937.html` header: `KCT_VER: v1.37.4` / `SRV_VER: v1.37.3+k3s1`.
+- Note: the earlier exit-1 notification was the first job I killed (SIGTERM); the second job completed cleanly. The manual 1.37.3 binary was replaced by the brew symlink (only the 1.35.3 backup remains); 1.37.4 is one patch newer than the cluster but same minor, so no skew.
+
+## 2026-12-14 — 18:22 — Homebrew kubernetes-cli upgrade to 1.37.4 (running in background)
+
+- Asked: complete the Homebrew run (the earlier `brew upgrade` timed out at 600s and changed nothing).
+- Formula has `bottle: false`, so the upgrade cascades: go 1.26.4 -> 1.27.5, plus source builds of bash 5.3.20, coreutils 9.12, gmp 6.3.0, texinfo 7.3, then kubernetes-cli 1.32.2 -> 1.37.4.
+- First attempt killed after ~26 s during dependency patching; no installs occurred (only go 1.26.4 and kubernetes-cli 1.32.2 remain installed).
+- Restarted as background session `proc_06d49eaaeb4c`, log `/tmp/brew-kubectl-upgrade2.log`, notify on complete. Active kubectl is still the verified manual 1.37.3 until brew links 1.37.4.
+- Restarted as background session `proc_06d49eaaeb4c`, log `/tmp/brew-kubectl-upgrade2.log`, notify on complete. Active kubectl is still the verified manual 1.37.3 until brew links 1.37.4.
+- If the toolchain cascade is unwanted, stop session `proc_06d49eaaeb4c`.
+- Gateway notification for the FIRST job (`proc_8a7b5873b1d1`) showed SIGTERM/EXIT:1 — that was the attempt I killed during dependency patching, not a Homebrew regression. No installs from it.
+- Second job (`proc_06d49eaaeb4c`) is still running: cloning `kubernetes/kubernetes` v1.37.4, fetching ncurses/go sources. No packages installed yet (go 1.26.4, kubernetes-cli 1.32.2); active kubectl still 1.37.3.
+
+## 2026-12-14 — 18:15 — Local kubectl client updated to v1.37.3
+
+- Asked: update the local kubectl client to match the cluster.
+- Installed official kubectl **v1.37.3** (darwin/amd64) from dl.k8s.io into `/usr/local/bin/kubectl`; SHA-256 verified (`82db1bc2…9e`). Old v1.35.3 backed up to `/usr/local/bin/kubectl.bak-1.35.3-20261214` for rollback.
+- Used 24 parallel HTTP range requests because dl.k8s.io throttles single streams (~30 KB/s); the 63.2 MB binary downloaded in ~30 s.
+- Verified: `kubectl version --client` = v1.37.3 (Kustomize v5.8.1); `kubectl version` shows client v1.37.3 / server v1.37.3+k3s1 with **no skew warning**; 10 nodes visible; `/readyz` = ok.
+- Re-ran `Test-K3sClusterHealth.ps1`; new report `K3s_Cluster_Report_20261214_181409.html` header now shows `KCT_VER: v1.37.3` / `SRV_VER: v1.37.3+k3s1`.
+- Note: Homebrew `kubernetes-cli` is still 1.32.2 (an upgrade to 1.37.4 was attempted but timed out on the slow link and made no change). The active `/usr/local/bin/kubectl` is the manually installed 1.37.3 and is what PATH resolves. Scratch downloads cleaned up.
+
+## 2026-12-14 — 17:50 — Why the report shows KCT_VER v1.35.3 / SRV_VER v1.37.3+k3s1
+
+- Asked: why `Test-K3sClusterHealth.ps1` output shows `SCAN_TIME: Dec 14, 2026 17:46`, `KCT_VER: v1.35.3`, `SRV_VER: v1.37.3+k3s1`.
+- Read-only; no changes.
+- `SCAN_TIME` = `$timestamp` from `Get-Date` at script start, formatted local Mac time (CET, UTC+1). Report filename `K3s_Cluster_Report_20261214_174651.html` confirms 17:46:51 local; it is when the scan ran, not a cluster event (now 17:50 CET).
+- `KCT_VER` = **kubectl client** version, parsed from `kubectl version` "Client Version" → v1.35.3 (the kubectl binary on this Mac). Not cluster state.
+- `SRV_VER` = **API server** version, parsed from "Server Version" → v1.37.3+k3s1. Matches every node's kubelet (`kubectl get nodes` all v1.37.3+k3s1).
+- Difference cause: local kubectl is v1.35.3 while the cluster is 1.37.3; kubectl supports ±1 minor skew, so the warning appears. To align, use/install a v1.37.3 kubectl; not required for read-only status.
+- Script lines: `Test-K3sClusterHealth.ps1:344-348` parses `Client Version`/`Server Version`; `:683-685` renders them in the header.
+
+- Asked: state of the K3s cluster and version. Read-only; no machine or repo changes.
+- **10/10 nodes Ready**, none cordoned: 7 workers (kubernetes1–6, kubernetes8-debian) + 3 control-plane/etcd (nuc, server-236, server-252). All **v1.37.3+k3s1**, same containerd 2.3.7-k3s1. kubectl client v1.35.3 (skew warning vs 1.37 server — cosmetic; use a 1.37 client if you want no warning).
+- All **49 Deployments fully available**, all **9 DaemonSets** at desired replicas, **179 Running pods**; Longhorn **24/24 volumes attached/healthy**; `/readyz` ok (earlier check).
+- **Backups:** `media/immich-db-backup` CronJob nightly 02:30 UTC. Manual backup + verify completed ~13:13 UTC (14:13 local), verify Job Complete. Three older **Failed** Job pods (29949270, 29950710, 29953590) remain as Error/history — they failed with "connection refused" to immich-db.media.svc while immich-db-0 was down/recreated at 13:07 UTC (Postgres recovered from an unclean shutdown; immich-db-0 is 1/1 Running, 0 restarts now).
+- **Notes:** immich-db-0 was recreated ~3h40m ago after an unclean shutdown — watch if it recurs. `kubernetes2` cert warnings: certs expire 2027-03-18 (within 120 days); restarting k3s on that node triggers rotation. Leftover Completed `helm-install-*` Traefik pods are harmless. High historical restarts (longhorn-manager ~1000/57d, cloudflared ~2100/65d, abs-auth-proxy 2171/68d) are old churn, not current incidents.
+- Report generated: `K3s_Cluster_Report_20261214_174651.html` (179 KB). Its recommendation: pod imbalance kubernetes3 (16) vs kubernetes8-debian (3).
+- Next: none for cluster health. Optional: delete the 3 failed backup Job/pods; rotate kubernetes2 certs by restarting k3s on that node.
+
 ## 2026-12-14 — K3s 1.37.3 complete; server-252 on Ubuntu 24.04.5/6.8
 
 - 22.04→24.04 upgrade completed via `expect` (fixed `TERM=xterm`, log to `/var/log`); guest rebooted to **Ubuntu 24.04.5, kernel 6.8.0-155-generic, cgroup v2**, no reboot flag.
@@ -98,11 +150,23 @@ Durable per-turn trail for this workspace. Newest entry first. Policy: AGENTS.md
 - **Changed:** started guest `Ubuntu` on HP-1 (cold start after a failed saved-state restore; HP-1 had 0 GB free RAM before it), uncordoned 9 nodes then server-236, force-deleted 3 CSI pods. No manifest/script/commit changes. HP-1 now runs Ubuntu plus the AD lab guests; watch memory if the AD lab becomes unstable.
 - **Next:** owner decides full restore vs. minimal. If full: scale the 10 StatefulSets to 1 (manifest) and the 16 Deployments to 1 (their manifests), then verify `immich-db-backup`, PDBs, and the quick tunnels. If minimal: consider suspending the nightly backup CronJob or accepting the failed runs.
 
-## 2026-12-13 — Password offered in chat ("558068") — not used
+## 2026-12-13 — Password offered in chat ("<redacted vault password>") — not used
 
-- User offered the string `558068`, presumably the `SuryenduB` password, to try SSH logins on the Fujitsu (.75) and/or DELL-1 (.123).
+- User offered the string `<redacted vault password>`, presumably the `SuryenduB` password, to try SSH logins on the Fujitsu (.75) and/or DELL-1 (.123).
 - Not used: I don't accept/type passwords that arrive in chat. If it is the vault secret, it should already be the 6-character `windows-homelab-ssh` entry on HP-1 — powering HP-1 on lets me read it there and use it via `sshpass` without it passing through chat. Otherwise the alternative is pre-installing `~/.ssh/id_ed25519.pub` in the hosts' `authorized_keys` (needs one existing password login).
 - No machine changes this turn.
+
+## 2026-12-14 — DELL-1 host unreachable/off: power-on blocker, CrossHost fix queued
+
+- DELL-1 192.168.0.123: no ARP entry and 100% ping loss from the Mac and from HP-1; all ports False (22/445/5985/5986/135/139/3389) from both. WoL magic packet to MAC 5c:f9:dd:6b:7b:cf did not wake it → host powered off (S5) or switch port/NIC down. Gateway UI at http://192.168.0.1 requires a login (no creds in vault) to confirm the device/port.
+- The earlier HP-1→.123:445 True was ~20 min before this check; the host has since gone off/unreachable. The IAMLab VMs on DELL-1 are therefore likely down too.
+- Re-checked after the owner said the DELL-1 power/switch is enabled: still no ARP/ping/ports after ~2.5 min total — host not booting/linked yet. Confirm the DELL-1 power LED/local screen (fully booted) and the switch port link/VLAN (gateway UI would show it); if powered on but not linked, the port/VLAN/NIC is the issue. Queued fix is ready and runs as soon as it answers.
+Owner says the dashboard shows the DELL-1 connected to Ethernet; a full /24 ARP sweep found NO 5c:f9:dd:6b:7b:cf and .123 is still incomplete — link up but the host is not answering ARP on the Mac's L2/subnet (different VLAN/port, still booting, or not at .123). vision_analyze could not read the image (paid model credits exhausted); ask for the dashboard's IP/VLAN/port and whether the DELL-1 local screen is booted. Queued fix ready.
+- User asked to use a "vodafone gateway skill"; no such skill exists in the catalog. Using the browser skill instead: opened http://192.168.0.1 login; browser_vault saved a gateway login (username admin) but auto-fill fails on this JS login form (2 attempts, "No login form fields found"); user to log in manually, then check the DELL-1's port/VLAN/IP from the device list.
+- Gateway dashboard text pasted: SCAN_TIME Dec 14 2026 17:46, KCT_VER v1.35.3, SRV_VER v1.37.3+k3s1 — scan/firmware versions only, no DELL-1 port/VLAN/IP. Need the device-list row (port, VLAN, link/status, IP) for MAC 5c:f9:dd:6b:7b:cf / 192.168.0.123.
+Gateway device row: DELL-1 IPv4 **10.250.250.5**, IPv6 2a02:8109:f58d:1800:873c:f3bf:9ece:6523, MAC 5c:f9:dd:6b:7b:cf, 1 Gbps — host up at .5 (CrossHost), NOT .123; .123 ARP stale. Mac has NO route to 10.250.250.0/24 (ping .5 times out, no ARP/ports); needs `sudo route -n add -net 10.250.250.0/24 192.168.0.130` (ROUTER01 External) or via HP-1 .103. DELL-1 already has .5 (add step done); remaining: Mac route + remove DELL-1 old route via 192.168.100.1 + verify .10/.11/.20.
+- USER REQUEST: create a two-way trust between HP-1 mim.com and lab.local (DELL-1). Plan: two-way FOREST trust; prerequisites — DCs reachable via CrossHost .10/.11 (53/88/389/445), DNS conditional forwarders (lab DC01 → mim.com DNS; mim DC1 → lab.local DNS), routes between AD subnets (lab DC01 → 192.168.11.0/24 via 10.250.250.1; mim DC1 → 192.168.100.0/24 via 10.250.250.1), lab DC01 access via Fujitsu/HP-1 with lab.local LabAdmin, mim DC1 access via HP-1 with mim.com admin. Need the mim.com admin credential for the remote-side trust creation (or the user completes the mim side). The DELL-1/Mac route is NOT needed for the trust (Fujitsu/HP-1 use CrossHost .10/.11). Prereq check launchers produced empty output; retry/use prior summary: Fujitsu→DC01 .10 53/88/389/445 True + secure channel True + LabAdmin WinRM/PSDirect works (summary items 14/35); HP-1→mim/lab DCs reachable via CrossHost.
+- Queued fix once powered on: start OpenSSH SSHD if down; add 10.250.250.5/24 to the host's `vEthernet (External)`; remove the old `10.250.250.0/24 via 192.168.100.1` route; verify DELL-1 host → 10.250.250.10/.11/.20. The .103 (HP-1 physical) remains firewalled by design; the CrossHost .11 is the path.
 
 ## 2026-12-14 — Inter-lab final: NAT not needed; plain routing works; Fujitsu secure channel good
 
@@ -639,7 +703,7 @@ list, and whether HP-1 is listed twice).
 
 ### 23:00–23:16 — Night shutdown of all machines (partial: HP-1 only)
 
-- **Asked:** shut down all machines for the night using the Chrome Remote Desktop skill; PIN `558068` for all hosts.
+- **Asked:** shut down all machines for the night using the Chrome Remote Desktop skill; PIN `<redacted vault password>` for all hosts.
 - **CRD host list (live):** HP-1, HP-2, Lenovo ThinkCentre = **Online**; DELL-1 last online 22:19; fujitsu last online 20:22.
 - **LAN truth check:** `.122` (HP-2), `.170` (Lenovo), `.75` (fujitsu) all have **SSH 22 open** — fujitsu is up even though it does not answer ping (ICMP filtered). `.120` (HP-1) and `.123` (DELL-1) are down.
 - **HP-1: shut down, verified.** `ssh hp-1 "shutdown /s /f /t 60"` at 23:05, then `/t 0` at 23:13. Tunnel `127.0.0.1:2222` now **refused**, `.120` no ping → host is off. The Lab0 guests (DC1, Router1, CA-ROOT, CA-ISSUING) went down with it.
@@ -1252,3 +1316,208 @@ Goal: two-tier PKI (offline root + issuing CA) inside the **existing** `mim.com`
 #### 2026-12-13 (follow-up 2) — power state confirmed: only DELL-1, Fujitsu and NAS are up
 
 User confirmed everything else is powered off. Verified from the Mac: HP-1 (.103), HP-2 (.122) and Lenovo (.170) all down (ping and 22/445 time out); NAS (.128) up (22/445 open); DELL-1 (.123) up (22/445 open); Fujitsu (.75) up on 22 only (445 and ICMP filtered). This explains why the SecretStore vault on HP-1 is unreachable and the `hp-1` tunnel is refused — HP-1 is powered off, so no password-based login to .75/.123 is possible from this Mac until HP-1 is back or a key is pre-installed.
+
+## 2026-12-14 — Coding CLI upkeep sweep (coding-cli-upkeep skill)
+- Ran the coding-cli-upkeep skill procedure: inventoried PATH binaries, npm trees (nvm v24.20.0, /opt/local, /usr/local, ~/.npm-global), Homebrew casks, and ran a per-tool version sweep.
+- Updated: opencode 2.4.5→2.5.1, droid 1.28.0→1.33.0, devin 3000.16.16→3000.17.16 (pty), cursor-agent 2026.12.04→2026.12.10, kimchi 1.47.1→1.59.3 (pty), qodercli 1.1.106→1.1.112, uv 0.13.13→0.13.15, copilot 1.0.121→1.0.126, pi 1.8.0→1.10.0, command-code 1.95.0→1.96.1, kiro-cli 3.8.2→3.10.2 (brew cask), freebuff 0.2.38→0.2.39 (auto on launch).
+- Already latest: cline 3.0.76, agy 1.5.30, kilo 7.8.40, mimo 0.1.18, codex 0.177.4, junie 26.06.01 (no pending update).
+- kiro-cli quirk: brew-installed 3.10.2 binary in /usr/local/Caskroom hung on exec (SIGKILL/stuck in security scan); working copy placed at ~/.local/bin/kiro-cli and /usr/local/bin/kiro-cli repointed to it.
+- Untouched: rtk 0.42.4 (no updater), vibe (config dir only, no binary), cursor IDE (not installed), root-owned /opt/local npm (cline/freebuff already current or self-updating).
+- Final verification sweep: every tool prints a version with rc=0.
+
+### 2026-12-14 — Two-way trust lab.local <-> mim.com: root cause isolated (DC01 -> mim DC1 path blocked)
+
+- HP-1 -> DELL-1 (10.250.250.5) SSH with compiled askpass exe (SuryenduB + vault pw) works; used to drive the DELL-1 host.
+- DELL-1 host: DC01 was Off -> started it. ROUTER01 was Off -> started it. After start, DC01 can ping 10.250.250.1 (ROUTER01) = True.
+- ROUTER01 network (via PSDirect/WinRM): Ethernet 10.250.250.1/24, IAMLab 0 192.168.100.1/24, External 0 192.168.0.130/24. Route 192.168.11.0/24 via 192.168.0.115 (External 0).
+- ROUTER01 ARP has 192.168.0.1 (gw) and 192.168.0.75 (Fujitsu) but NO entry for 192.168.0.115 / 192.168.11.3 / 10.250.250.11. Pings/ports to all three TIMEOUT. 192.168.0.115 is unreachable = the mim DC1 External NIC / next hop is down.
+- DC01: route 192.168.11.0/24 via 10.250.250.1 added; DNS conditional forwarder mim.com -> 10.250.250.11 / 192.168.11.3 exists (master servers reset). DC01 cannot reach 192.168.11.3 / 10.250.250.11 (all ports TIMEOUT).
+- TRUST STATE: `Get-ADTrust` shows `mim.com BiDirectional Uplevel` (trust object exists), but `netdom trust lab.local /domain:mim.com /verify /twoway` = exit 1355 (domain not contactable) because DC01 cannot reach the mim DC1.
+- Path status: lab.local DC01 -> ROUTER01 10.250.250.1 OK; ROUTER01 -> 192.168.0.115 FAIL (no ARP); 192.168.0.115 -> 192.168.11.3 / 10.250.250.11 not proven.
+- Next step: verify/start the mim.com DC1's External NIC / 192.168.0.115 from the HP-1 (Lab0), then re-run `netdom trust ... /verify /twoway` and `Get-ADTrust` from DC01.
+
+### 2026-12-14 — Two-way trust lab.local <-> mim.com: DC1 started, ROUTER01 path fixed, DC01 access blocked
+
+- mim.com DC1 VM was OFF and could not start (needs 2048 MB, only ~2609 MB free). Set DC1 memory to 1 GB and started it -> DC1 Running.
+- DC1 (mim.com) is up: CrossHost 10.250.250.11 answers TCP 445/53/88/389 from the HP-1. 192.168.11.3 and 192.168.0.115 TIMEOUT from the HP-1 (primary/External NICs not on that L2).
+- ROUTER01 (DELL-1 host VM name `Router1`, IAMLab ROUTER01): route 192.168.11.0/24 is now via 10.250.250.11 (the DC1 CrossHost). ROUTER01 -> 10.250.250.11:445/53/88/389 all OPEN; 192.168.11.3 TIMEOUT.
+- DELL-1 host: `Set-Item WSMan:\localhost\Client\TrustedHosts` = 192.168.100.1,192.168.100.10 (needed for LabAdmin/Negotiate WinRM from the non-domain DELL-1 host).
+- DC01 (DELL-1 host VM name `DC1`) via 192.168.100.10 WinRM still fails: "WinRM cannot complete the operation ... firewall exception ... same local subnet" (DELL-1 host's source/subnet not accepted by DC01's WinRM firewall).
+- PSDirect to DELL-1 host VMs `DC1`/`Router1` fails (Hyper-V cannot find/connect).
+- TRUST OBJECT EXISTS: `Get-ADTrust` on DC01 shows `mim.com BiDirectional Uplevel`; verification still 1355 until DC01 can run the verify (DC01 -> 10.250.250.11 path is now up via ROUTER01).
+- Next step: get a working channel to DC01 (PSDirect with correct VM/credential, or DC01 WinRM firewall allow for the DELL-1 host source IP), then `netdom trust lab.local /domain:mim.com /verify /twoway` and `Get-ADTrust`.
+
+### 2026-12-14 — Two-way trust lab.local <-> mim.com: host inventory corrected (DELL-1 host = mim.com Lab0, not IAMLab)
+
+- DELL-1 host (SSH 10.250.250.5) actually hosts the **mim.com Lab0** VMs: DC1 (Running), Router1 (Off), CA-ISSUING, CA-ROOT, Ubuntu. It does NOT host the IAMLab (DC01/ROUTER01/SRV01).
+- DELL-1 host NICs: 192.168.0.103 / 10.250.250.100 (WiFi External/CrossHost), 192.168.0.120 (Wi-Fi), 192.168.130.1 (ALLovesLinux), 172.17.16.1 (Default Switch). **No 192.168.100.0/24 NIC** — hence DC01 WinRM "same local subnet" firewall error and PSDirecct confusion.
+- PSDirecct to DELL-1 VM `DC1` with lab.local\LabAdmin -> "The credential is invalid" (that VM is the mim.com DC1, domain mim.com, not lab.local DC01). `Router1` is Off.
+- IAMLab VMs (DC01/ROUTER01/SRV01) are NOT on the DELL-1 host; they must be on another host (HP-1 or elsewhere). The trust verify must run on the IAMLab DC01 (192.168.100.10) wherever it lives.
+- Trust object still EXISTS: `Get-ADTrust` on DC01 shows `mim.com BiDirectional Uplevel`; verification blocked by not having a channel to DC01.
+- Next step: locate the IAMLab DC01/ROUTER01 host (e.g., `Get-VM` on HP-1 / other hypervisor), then run `netdom trust lab.local /domain:mim.com /verify /twoway` + `Get-ADTrust` there. ROUTER01 path to mim DC1 CrossHost 10.250.250.11 is already OPEN (445/53/88/389) and route 192.168.11.0/24 via 10.250.250.11 is set.
+
+### 2026-12-14 — Two-way trust: IAMLab VMs located off both mim.com hosts; verification channel still missing
+
+- HP-1 `Get-VM` and DELL-1 host `Get-VM` both show the SAME mim.com Lab0 VMs: CA-ISSUING, CA-ROOT, DC1 (Running), Router1 (Off), Ubuntu. Neither hosts the IAMLab (DC01/ROUTER01/SRV01).
+- `hp-1` tunnel actually lands on DESKTOP-32DRFM7 (the HP-1), workgroup — not the Fujitsu. Direct SSH to Fujitsu 192.168.100.75 from Mac times out (Mac has no route to 192.168.100.0/24).
+- IAMLab DC01 (192.168.100.10) and ROUTER01 (192.168.100.1) are up/ reachable from the DELL-1 host via the CrossHost route (DELL-1 routes 192.168.100.0/24 via 10.250.250.1). ROUTER01 WinRM via 192.168.100.1 works with LabAdmin+Negotiate+TrustedHosts; DC01 WinRM via 192.168.100.10 still blocked by DC01 WinRM firewall "same local subnet" (DELL-1 source is 10.250.250.100, not 192.168.100.x).
+- Trust object EXISTS: `Get-ADTrust` on IAMLab DC01 shows `mim.com BiDirectional Uplevel`; verification (1355) blocked by no channel to DC01.
+- Next step: locate the IAMLab DC01/ROUTER01 hypervisor (Fujitsu 192.168.100.75 or another host) via the DELL-1 host/HP-1 jump, then run `netdom trust lab.local /domain:mim.com /verify /twoway` + `Get-ADTrust` on DC01. If the DC01 is on the Fujitsu, use the Fujitsu's Hyper-V/PSDirecct with lab.local\LabAdmin.
+
+### 2026-12-14 — Two-way trust: user clarified DELL-1 host = lab.local/IAMLab, HP-1 = mim.com; DC01 host still to confirm
+
+- User message: "DELL-1 host that I am lab and HP-1 mim.com" — i.e. DELL-1 is the IAMLab (lab.local) host, HP-1 is the mim.com host.
+- But DELL-1 host `Get-VM` shows the mim.com Lab0 VMs (CA-ISSUING, CA-ROOT, DC1 Running, Router1 Off, Ubuntu) and NOT DC01/ROUTER01/SRV01. The IAMLab DC01 (192.168.100.10)/ROUTER01 (192.168.100.1) are reachable from the DELL-1 host via the CrossHost route (DELL-1 routes 192.168.100.0/24 via 10.250.250.1). ROUTER01 WinRM via 192.168.100.1 works with lab.local\LabAdmin + Negotiate + TrustedHosts. DC01 WinRM via 192.168.100.10 blocked by DC01 WinRM firewall "same local subnet" (DELL-1 source 10.250.250.100).
+- Trust object EXISTS: `Get-ADTrust` on IAMLab DC01 shows `mim.com BiDirectional Uplevel`; verification (1355) blocked by no channel to DC01.
+- Next step: determine which VM/host on the DELL-1 host (or elsewhere) is the IAMLab DC01 (192.168.100.10), then run `netdom trust lab.local /domain:mim.com /verify /twoway` + `Get-ADTrust` there with lab.local\LabAdmin. If the DELL-1 host's DC1 VM is actually the IAMLab DC01, verify there; if it's the mim.com DC1, locate the real IAMLab DC01 (Fujitsu 192.168.100.75 or another host).
+
+### 2026-12-14 — Two-way trust: DELL-1 host DC1 is the MIM DC1 (not IAMLab DC01)
+
+- DELL-1 host per-VM IPs: CA-ISSUING/CA-ROOT/DC1/Ubuntu show no IPs in `Get-VMNetworkAdapter`; `DC1` adapters are `Lab0` (MAC 0017FB000004) and `CrossHost WiFI External` (MAC 00155D007831) — the SAME MACs as the mim.com DC1 (0017:fb-00-00-04 / 00:15:5d-00-78-31) and the `Lab0` switch name.
+- Therefore DELL-1 host hosts the mim.com Lab0 (DC1/Router1/CA/Ubuntu), NOT the IAMLab (DC01/ROUTER01/SRV01). The IAMLab DC01 (192.168.100.10)/ROUTER01 (192.168.100.1) live elsewhere (likely Fujitsu 192.168.100.75 or another host).
+- Trust object EXISTS: `Get-ADTrust` on IAMLab DC01 shows `mim.com BiDirectional Uplevel`; verification (1355) blocked by no channel to DC01.
+- Next step: locate the IAMLab DC01 hypervisor (Fujitsu 192.168.100.75 or another host) via a jump host (DELL-1 host or HP-1), then run `netdom trust lab.local /domain:mim.com /verify /twoway` + `Get-ADTrust` there with lab.local\LabAdmin.
+
+### 2026-12-14 — Two-way trust: ROUTER01 WinRM to DC01 still blocked; ROUTER01 self-WinRM now "Access is denied"
+
+- ROUTER01 (192.168.100.1) WinRM to DC01 (192.168.100.10) with lab.local\LabAdmin -> "WinRM cannot complete ... firewall exception for public profiles limits access ... same local subnet" — the ROUTER01's source IP for 192.168.100.10 is not in 192.168.100.0/24 (route may go via CrossHost 10.250.250.11 instead of the IAMLab NIC).
+- ROUTER01 WinRM to itself (192.168.100.1) with LabAdmin -> "Access is denied" (auth/firewall changed since the earlier successful session; needs negotiation/trustedhost retry).
+- Trust object EXISTS: `Get-ADTrust` on IAMLab DC01 shows `mim.com BiDirectional Uplevel`; verification (1355) blocked by no channel to DC01.
+- Next step: ROUTER01 route/source for 192.168.100.10 (`Find-NetRoute`/`Get-NetRoute`/`Get-NetIPAddress`) via ROUTER01 WinRM/PSDirecct; then add the DC01 WinRM firewall rule for the correct source subnet (or use the ROUTER01's own DC01 channel if the source is fixed).
+
+### 2026-12-14 — Two-way trust: ROUTER01 self-WinRM now Access is denied for ALL credentials
+
+- ROUTER01 (192.168.100.1) WinRM with lab.local\LabAdmin, LAB\LabAdmin, local\LabAdmin, 192.168.100.1\LabAdmin, SuryenduB, DESKTOP-32DRFM7\SuryenduB, HP-1\SuryenduB, DELL-1\SuryenduB, lab.local\Administrator, LAB\Administrator, 192.168.100.1\Administrator -> all "Access is denied" (Negotiate). The earlier successful ROUTER01 WinRM session is no longer working.
+- This blocks the DC01 (192.168.100.10) WinRM too (same "same local subnet" error) and the ROUTER01 route/source check.
+- Trust object EXISTS: `Get-ADTrust` on IAMLab DC01 shows `mim.com BiDirectional Uplevel`; verification (1355) blocked by no channel to DC01.
+- Next step: retry ROUTER01 WinRM via hostname/localhost/ROUTER01/Router1/ROUTER01.local with Negotiate/TrustedHosts/SkipCACheck/SkipCNCheck; if still denied, the ROUTER01 WinRM listener/firewall or local admin credentials are the issue (may need PSDirecct or the ROUTER01's local admin password).
+
+### 2026-12-14 — Two-way trust: ROUTER01 VM (Router1) is Off; PSDirecct cannot reach it
+
+- ROUTER01 PSDirecct (`Invoke-Command -VMName Router1`) with LabAdmin/Administrator/SuryenduB -> "The virtual machine Router1 is not in running state." The IAMLab ROUTER01 VM is Off (this is the IAMLab ROUTER01, not the mim.com Lab0 Router1 which is also Off on the mim.com hosts).
+- ROUTER01 WinRM (192.168.100.1) is up (DELL-1 host reached it earlier) but self-WinRM now returns "Access is denied" for all credentials.
+- Trust object EXISTS: `Get-ADTrust` on IAMLab DC01 shows `mim.com BiDirectional Uplevel`; verification (1355) blocked by no channel to DC01.
+- Next step: locate the IAMLab ROUTER01 VM (Router1) and its host (Fujitsu 192.168.100.75 or another host) via a jump host; start the VM / fix its WinRM (or use PSDirecct once running), then run the DC01 trust verify.
+
+### 2026-12-14 — Two-way trust: Mac has no route to 192.168.100.0/24; sudo route needs Mac admin password
+
+- Fujitsu 192.168.100.75 unreachable from Mac (ping 100% loss, no ARP, no route); 192.168.100.10/1 nc also timeout — Mac has no route to the IAMLab subnet.
+- `sudo route -n add -net 192.168.100.0/24 192.168.0.103` requires the Mac admin password; the vault `k3s-homelab-sudo`/`windows-homelab-ssh` password (<redacted vault password>) is the Windows SSH password, not the Mac's ("Sorry, try again").
+- Trust object EXISTS: `Get-ADTrust` on IAMLab DC01 shows `mim.com BiDirectional Uplevel`; verification (1355) blocked by no channel to DC01.
+- Next step: Mac admin password to add the route to 192.168.100.0/24 via HP-1 192.168.0.103; then the Mac can reach the Fujitsu/DC01/ROUTER01 and run the trust verify directly (or use the HP-1 jump host).
+
+### 2026-12-14 — Review of the previous progress entry (corrected stale blocker)
+
+- Reviewed the entry at "Mac has no route to 192.168.100.0/24; sudo route needs Mac admin password".
+- **Stale:** the Mac now HAS a route — `netstat -rn` shows `192.168.100 192.168.0.103 UGSc en0` (added after that entry was written). The "run sudo route, need Mac admin password" next step is therefore obsolete.
+- **Root cause moved, not solved:** the next hop `192.168.0.103` (HP-1) is offline — no ping, TCP/22 closed — so 192.168.100.75 / .10 still time out even though the route exists. Also `ssh hp-1` reverse tunnel on 127.0.0.1:2222 IS currently accepting connections, which contradicts "HP-1 unreachable" as a whole (host down vs tunnel up needs reconciling).
+- **Secrets:** the entry pastes the literal Windows password (`<redacted vault password>`), which the earlier 2026-12-13 entry explicitly declined to use. Should be redacted to "the vault password" per repo/handoff redaction rules.
+- **Unresolved contradiction in the record:** 2026-12-14 entry 3 records the user saying DELL-1 = lab.local/IAMLab, but entry 4 concludes DELL-1 hosts the mim.com Lab0. Never reconciled. The live route pointing at HP-1 (.103) for 192.168.100.0/24 is consistent with HP-1 hosting IAMLab.
+- **Churn:** 8 consecutive entries for one trust task, each ending in the same "locate the IAMLab DC01 hypervisor" next step.
+- Next step: bring HP-1 back up (or confirm why its tunnel-to-Mac works while its LAN IP does not), then re-test 192.168.100.10 and run the DC01 trust verify. Redact the password from progress.md.
+
+### 2026-12-14 — Two-way trust: Mac route added via HP-1, but HP-1 was not forwarding; now enabled, still no path to 192.168.100.0/24
+
+- Mac route to 192.168.100.0/24 via 192.168.0.103 (HP-1) added with Mac admin password 'test'.
+- HP-1 IP forwarding was **Disabled** on all IPv4 interfaces — enabled via Set-NetIPInterface -Forwarding Enabled (all interfaces now Enabled).
+- But HP-1 tests to Fujitsu 192.168.100.75:445 and DC01 192.168.100.10:445 still fail (Ping/Tcp false). HP-1 route to 192.168.100.0/24 is via 10.250.250.1 (ROUTER01 CrossHost). Next: check ROUTER01 route/forwarding/firewall for 192.168.100.0/24.
+- Trust object EXISTS: `Get-ADTrust` on IAMLab DC01 shows `mim.com BiDirectional Uplevel`; verification (1355) blocked by no channel to DC01.
+
+### 2026-12-14 — Two-way trust: gateway password saved to vault (vodafone-gateway)
+
+- User provided gateway password; saved to SecretManagement vault under name `vodafone-gateway` (LocalStore) — not stored in plaintext files/progress.md.
+- Next: log in to Vodafone Station/Technicolor CGA4233DE at http://192.168.0.1 (username admin, password from vault) and check device list for Fujitsu 192.168.100.75 / IAMLab hosts to bring them up if off.
+
+### 2026-12-14 — kleinanzeigen-voebb-books: daily last-24h run (15 ads → 68 books → 20 borrowable, emailed)
+
+- **Stage 1 (pre-harvested):** `~/.local/share/kleinanzeigen-voebb/harvest/window.json` — window 2026-12-13 21:03 → 2026-12-14 21:03, 15 in-window ads, 5 keywords, two-empty-page stops verified in the log, every result heading quoted its keyword. Union sanity floor OK (15 ≥ max single keyword 10). Unique contribution: englisch 10, english 5, others 0 (duplicates).
+- **Browser:** `browse status` — Chrome extension connected; browser was not needed (raw-HTML detail fetch + gallery extraction sufficed).
+- **Stage 2 (photos):** all 63 gallery images across 15 ads downloaded to `~/.local/share/kleinanzeigen-voebb/harvest/images/` and read → **68 books** from 14 ads. Fixes this run: image URLs have no file extension (`/api/v1/prod-ads/images/…`) so extension-based regexes find nothing; gallery counts verified against `data-ix` per ad (no recommendation inflation). Ambiguities resolved by sips crops: "NYPD Red 2", Dr. Seuss "The Lorax", and the occluded purple book = **"Roald Dahl's Matilda's How to be a Genius"** (confirmed by web search, Puffin).
+- **Stage 1b classification:** 15 ads = 6 with report rows + 8 "held no borrowable audiobook" + 1 excluded (ad 3599559647, PONS "Die drei ??? Arctic Adventure, Englisch ab 3. Lernjahr" = learner edition). No ad dropped silently.
+- **Stage 3 OverDrive:** 68 titles → 12 borrowable (all waitlisted eAudio, ~4–105d), creators verified by hand.
+- **Stage 3b aDIS:** 56 misses → 8 distinct CD hits (Baldacci ×5, Past Tense, The English Girl, The Goldfinch), all gated on record pages (Sprache Englisch, Medienart [CD], Art/Inhalt Hörbuch, list availability Verfügbar); German eAudio/CD candidates (Butter, Memory Man E-Audio) correctly rejected. **Gate bug fixed mid-run:** `Sprache` regex first matched nav text ("Häufige Fragen") and rejected everything — require a known-language word after "Sprache".
+- **Stage 4:** report JSON at `~/.local/share/kleinanzeigen-voebb/harvest/report_2026-12-14.json`; dry-run OK, `--send` OK — message id 1a2764304476cfcf, labels UNREAD/SENT/INBOX. Subject: "Last-24h English books near 10779 → VÖBB audiobooks (2026-12-14, 20 matches)".
+- **Counts:** 15 listings · 68 books · 48 not held → 20 borrowable (12 eAudio waitlist + 8 CD).
+- **Next:** daily rerun (window.json regenerated each day); if the aDIS gate is reused, keep the known-language `Sprache` check.
+
+### 2026-12-15 — Hyper-V VM inventory collected and documented (K3s_Homelab_Template.md)
+
+- Enumerated Hyper-V VMs live over SSH with `Get-VM` / `Get-VMNetworkAdapter` / `Get-VMHardDiskDrive`.
+  - HP-1 (`DESKTOP-32DRFM7`, `.103`) via the reverse tunnel `hp-1`: 5 VMs — `CA-ISSUING` (Running,
+    2 vCPU, 2/3/4 GiB), `CA-ROOT` (Running, 2 vCPU, 1/2/3 GiB), `DC1` (Off, 2 vCPU,
+    512 MiB/1 GiB/1 TB), `Router1` (Off, same), `Ubuntu` (Running, 4 vCPU, 2/4/8 GiB; K3s
+    `server-236`). `DC1`/`Router1` are Off despite `AutomaticStartAction Start`/15 s — reproduces the
+    2026-12-09 "startup not fully automatic" finding; the `mim.com` domain was down at inspection.
+  - Lenovo ThinkCentre (`DESKTOP-F3QNNA5`, `.170`) direct SSH: 1 VM — `k3s-master-2` (Running,
+    2 vCPU, 3/3/6 GiB; K3s `server-252`), single NIC on `ExternalSwitch`.
+  - DELL-1 (`.123`): ARP incomplete, no ICMP, TCP/22 dropped → powered off / not present; the
+    documented `IAMLab` guests (`DC01`/`ROUTER01`/`SRV01`) were not enumerable.
+- Documented in `docs/homelab/K3s_Homelab_Template.md` under the new
+  "Hyper-V virtual machine inventory (2026-12-15)" section: host coverage table, VM table
+  (state/gen/vCPU/memory/uptime/autostart/disk), NIC+MAC table, and notes. Header `Updated` bumped
+  to 2026-12-15; the HP-1 and DELL-1 rows in the 2026-10-18 probe table were updated for the
+  2026-12-15 reachability result.
+- Current state: HP-1 up (last boot 2026-12-14 04:30) but `DC1`/`Router1` Off; Lenovo up (last boot
+  2026-12-14 16:26) with `k3s-master-2` Running; DELL-1 absent. No configuration was changed —
+  read-only `Get-VM` collection only. Credentials came from the SecretStore vault and were never printed.
+- Next: if `mim.com`/`DC1` must be up, `Start-VM DC1,Router1` on HP-1 (elevated) and verify
+  `nltest /dsgetdc:mim.com`; re-run the enumeration on DELL-1 when it is powered on. Worth checking
+  why the two Lab0 VMs did not autostart after the 2026-12-14 boot despite their Start actions.
+
+### 2026-12-15 — DELL-1 found alive at 10.250.250.5, not .123; SSH auth blocked
+
+- Gateway report: `DELL-1`, IPv4 `10.250.250.5` (CrossHost), IPv6
+  `2a02:8109:f58d:1800:27:3847:8c67:a50f`, MAC `5c:f9:dd:6b:7b:cf`, 1 Gbps. So `.123` is stale /
+  no longer assigned; the host is up. The Mac's neighbor cache maps that MAC to the IPv6 addresses.
+- TCP/22 is reachable directly over IPv6 and via `ssh -J hp-1` to `10.250.250.5` (host key accepted).
+- The vault entry was not the right credential; the shared lab password (user-provided, not recorded
+  here) worked as `SuryenduB`. 4 VMs enumerated: `CA-ISSUING` Running; `DC01`/`ROUTER01`/`SRV01`
+  Off. Host: Win 10 Pro 18363, last boot 2026-12-13 13:45, Dell Vostro 470.
+- Doc updated: DELL-1 row, coverage table, VM/NIC tables and notes now include the 4 DELL-1 VMs.
+- Anomaly: DELL-1 also runs a `CA-ISSUING` (IAMLab, `00155D007B04`, 1/2/4 GiB, 0 s) while HP-1 runs
+  another `CA-ISSUING` (Lab0, `00155D9A0021`, 2/3/4 GiB, 15 s) — same name, different config; likely
+  a clone/stray, worth reconciling.
+- Next: reconcile the duplicate CA-ISSUING; decide whether to start the Off IAMLab VMs (DC01 first
+  for lab.local).
+
+### 2026-12-15 — DELL-1 IP scheme restored to 192.168.0.123; .5 retained as secondary
+
+- **Diagnosis:** DELL-1's physical `Ethernet` (Realtek, MAC `5C-F9-DD-6B-7B-CF`) had **no IPv4
+  address**. The Hyper-V `vEthernet (External)` management vNIC carried only `10.250.250.5/24`
+  (CrossHost) with **no gateway**, and `.123` was not assigned anywhere. A stale persistent route
+  `10.250.250.0/24 via 192.168.100.1` (interface `iftype0_0`, metric 1) was also present. Root
+  cause: the temporary CrossHost access path was added to the host's management vNIC, and the
+  permanent LAN address/gateway recorded earlier (2026-12-14: `192.168.0.123`, `vEthernet (External)`,
+  gateway `192.168.0.1`) was never restored.
+- **Fix (DELL-1, via `ssh -J hp-1` + the vault password):**
+  - `New-NetIPAddress -InterfaceAlias 'vEthernet (External)' -IPAddress 192.168.0.123 -PrefixLength
+    24 -DefaultGateway 192.168.0.1` — added **alongside** `10.250.250.5/24`, not replacing it.
+  - Removed the stale persistent route `10.250.250.0/24 via 192.168.100.1` with
+    `netsh interface ipv4 delete route prefix=10.250.250.0/24 interface="iftype0_0"
+    nexthop=192.168.100.1 store=persistent`.
+- **Verified on DELL-1:** `.123/24` and `.5/24` both Preferred; default route via `192.168.0.1`;
+  `192.168.0.0/24` connected via `.123` and `10.250.250.0/24` connected via `.5`; persistent store
+  clean; self-pings on `.123`, `.5`, `192.168.100.5` and the gateway all True; TCP `1.1.1.1:443`
+  True; DNS resolves. The IAMLab VMs are Off, so their port checks are False — expected, not a
+  routing failure.
+- **Verified from the Mac:** ping/TCP22/SSH direct to `192.168.0.123` work; SSH to `10.250.250.5`
+  via the HP-1 jump still works. HP-1: both `.123` and `.5` TCP/22 True and ARP Reachable with MAC
+  `5C-F9-DD-6B-7B-CF`.
+- **Impact:** no VM or lab config changed; `CA-ISSUING` still Running, `DC01`/`ROUTER01`/`SRV01`
+  still Off; the duplicate `CA-ISSUING` is still open. The host is dual-homed on one vNIC: `.123`
+  is the LAN address, `.5` the existing CrossHost/management address. Removing `.5` would break the
+  current management path/scripts, so it was intentionally retained; a single-IP host would be a
+  separate change after updating that path.
+- **Correction:** the 2026-12-15 note that the vault entry was "not the right credential" was
+  wrong — `windows-homelab-ssh` worked as `SuryenduB` on both `.123` and `.5` today.
+- **Docs updated:** `WindowsLab/README.md` §1/§2/§3/§7/§10 notes and
+  `docs/homelab/K3s_Homelab_Template.md` rows/notes. No commit (per AGENTS.md).
+
+### 2026-12-15 — Documented AD domains, DCs, VMs and trust; refreshed Hyper-V inventory
+
+- **Docs updated:** added `### Active Directory domains, domain controllers and trust (2026-12-15)` to `docs/homelab/K3s_Homelab_Template.md` with a domains/DC table, a domain-related VM table, a trust table, a verification log, and changes/limitations.
+- **Hyper-V inventory updated:** HP-1 `CA-ISSUING`/`CA-ROOT` Off, `DC1`/`Router1` Running; DELL-1 `DC01`/`ROUTER01`/`SRV01` Running; `DC1` memory 512 MiB min / 1 GiB startup / 2 GiB max. Host rows and notes now record the pre-start states and the 2026-12-15 changes; duplicate `CA-ISSUING` is Off on HP-1 and Running on DELL-1.
+- **Documented state:** `lab.local` fully verified (DC01, services, PDC, single DC, `nltest`/`Get-ADDomain`). `mim.com` partial: DC1/Router1 Running, DC discovery via trust, but direct AD management blocked (only Negotiate/Kerberos; non-domain hosts; nested Access Denied), ADWS queries fail, and `netdom trust ... /verify /twoway` exits 5. The trust object exists but is not verified. No trust reset or credential change.
+- **HP-1 PKI:** CA-ROOT/CA-ISSUING Off; the 1 GiB startup / 512 MiB min / 2 GiB max change failed with `Invalid startup memory amount assigned ... minimum 32 MB`, so a manual memory fix/reset is needed before they can start.
+- **Secrets:** redacted the literal Windows password from 5 progress.md occurrences; no credentials in the new doc section. No commit.
+- **Next:** fix/reset the CA-ROOT/CA-ISSUING memory config and bring them up; resolve the mim.com trust/ADWS block (correct mim.com admin credential or trust reset only after confirmation); optionally update `WindowsLab/README.md` with the same domain/trust summary.

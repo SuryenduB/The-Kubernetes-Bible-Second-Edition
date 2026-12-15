@@ -20,7 +20,7 @@ lab clients.
 
 | Machine | Role | CPU / RAM | LAN IP | Notes |
 |---|---|---|---|---|
-| `DELL-1` (`DESKTOP-9ACV9GD`) | Hyper-V host | i7-2600, 16 GB | `192.168.0.123` | Static. Hosts `IAMLab`. |
+| `DELL-1` (`DESKTOP-9ACV9GD`) | Hyper-V host | i7-2600, 16 GB | `192.168.0.123` (LAN, gw `.1`) + `10.250.250.5` (CrossHost, secondary on the same vNIC) | Static. Hosts `IAMLab`. |
 | `HP-1` (`DESKTOP-32DRFM7`) | Hyper-V host | i7-6600U, 16 GB | `192.168.0.103` | DHCP on the wired I219-LM. Also has `192.168.0.120` on **Wi-Fi** (currently disconnected). Hosts `Lab0`. |
 | `HP-2` | Physical lab client | Celeron N3050, 8 GB | `192.168.0.122` | Static. `OpenSSH_for_Windows_9.5`. |
 | Lenovo ThinkCentre (`DESKTOP-F3QNNA5`, `10J0A0GPGE`) | Physical lab client | i3-6100T, 8 GB | `192.168.0.170` | DHCP. OpenSSH verified (`SuryenduB`). |
@@ -66,6 +66,10 @@ Verified against the Vodafone Station's host table (`192.168.0.1` → Overview �
 | `DESKTOP-8D64UC6` (Fujitsu ESPRIMO C720) | `192.168.0.75` | `90:1b:0e:3c:59:08` | yes | DHCP |
 | `NASECDE55` (NAS) | `192.168.0.128` | `00:08:9b:ec:de:55` | yes | Static |
 
+> [!NOTE] DELL-1 also carries `10.250.250.5/24` on its Hyper-V `vEthernet (External)` management
+> vNIC as a secondary CrossHost/management address. `192.168.0.123` is the LAN address with gateway
+> `192.168.0.1`; both were verified on 2026-12-15.
+
 The gateway is a Vodafone Station (Technicolor `CGA4233DE`, firmware `6.0.0L-R36`). To re-check
 these yourself: log in at `http://192.168.0.1`, open **Overview**, expand the LAN list, and click a
 device row to see its IP/MAC/state.
@@ -91,6 +95,10 @@ DELL-1  192.168.0.123
 │   └── SRV01             192.168.100.20
 └── External switch → physical LAN 192.168.0.0/24
 ```
+
+> [!NOTE] DELL-1's `vEthernet (External)` also carries `10.250.250.5/24` as a secondary
+> CrossHost/management address. `192.168.0.123` remains the LAN address with gateway
+> `192.168.0.1`.
 
 ### HP-1 — AutomatedLab `Lab0` (`mim.com`)
 
@@ -294,7 +302,7 @@ TCP 22    Listening
 
 | Host | Address | Banner |
 |---|---|---|
-| `DELL-1` | `192.168.0.123` | `SSH-2.0-OpenSSH_for_Windows_7.7` (stock Windows build) |
+| `DELL-1` | `192.168.0.123` (+ `10.250.250.5`) | `SSH-2.0-OpenSSH_for_Windows_7.7` (stock Windows build) |
 | `HP-2` | `192.168.0.122` | `SSH-2.0-OpenSSH_for_Windows_9.5` (manually installed) |
 
 The version difference is the useful signal: `HP-2` has a manually installed OpenSSH, `DELL-1` only
