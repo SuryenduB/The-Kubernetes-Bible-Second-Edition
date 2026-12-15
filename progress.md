@@ -2,6 +2,19 @@
 
 Durable per-turn trail for this workspace. Newest entry first. Policy: AGENTS.md → "Per-turn bookkeeping".
 
+## 2026-12-15 — 18:25 — Router1 rebuilt as fresh mim.com DC; replication and trust verified on both DCs
+
+- **Asked:** "yes proceed" on the recommended Router1 force-demote / metadata cleanup / re-promote, verify replication + trust, and update docs.
+- **Forced demotion:** `Router1` was stuck stale since 2025-02-10 (error 8614). Stopped `KDC` on `Router1` (stale KDC keys caused `DsBindWithCred` 0x80090322), ran `Uninstall-ADDSDomainController -ForceRemoval -DemoteOperationMasterRole` with `DFSR` running (stopping DFSR broke the sysvol step), rebooted. `Router1` left `mim.com`; `C:\Windows\NTDS`/`SYSVOL` leftovers removed.
+- **Metadata cleanup on `DC1`:** removed `CN=ROUTER1,CN=Servers,CN=Default-First-Site-Name,CN=Sites,CN=Configuration,DC=mim,DC=com` (recursive), `Get-ADComputer ROUTER1 | Remove-ADObject`, removed the stale Router1 A record from DNS, then `repadmin /syncall /AdeP`.
+- **Re-promotion:** removed the DNS role on `Router1` (prerequisite for `-InstallDns:$false`), unjoined with WMI `UnjoinDomainOrWorkgroup` + `Add-Computer -WorkgroupName WORKGROUP`, removed the stale `HKLM:\SYSTEM\CurrentControlSet\Services\NTDS\Parameters` key (it made the guest look like a DC image → domain-join error 50), pointed DNS client at `DC1` (`192.168.11.3`), ran `Install-ADDSDomainController -DomainName mim.com -InstallDns:$false -SiteName Default-First-Site-Name`, rebooted. `Router1` rejoined as a fresh DC.
+- **Post-promotion DNS:** reinstalled DNS role; created AD-integrated `mim.com` (Domain scope) and `_msdcs.mim.com` (Forest scope) zones (50/26 records); `lab.local` conditional forwarder (`10.250.250.10`) replicated from `DC1` automatically; restored DNS clients on `Lab0 0` = `{192.168.11.3, 192.168.11.4}`, `Default Switch WiFi 0` = `192.168.0.1`.
+- **DELL-1:** `DC01`/`ROUTER01`/`SRV01` were Off (needed for `lab.local` trust verification) → started them over ssh; `CA-ISSUING` Running, `CA-ROOT` Off.
+- **Verified (after final cleanup):** both `DC1` and `Router1` Running with `ADWS/DNS/KDC/Netlogon/NTDS/DFSR` Running; `Get-ADDomainController -Filter *` lists `DC1` and `ROUTER1` (both GCs); `repadmin /replsummary` 0 failures both directions, `/showrepl` 0 failures with fresh success times; `Get-ADTrust` on both shows `lab.local` BiDirectional/ForestTransitive; on `Router1` `nltest /sc_verify:mim.com` and `/sc_verify:lab.local` status 0 (`Trusted DC \\DC01.lab.local`), `netdom query trust /domain:lab.local` exit 0 (`<-> mim.com`), `netdom query dc` lists DC1/ROUTER1; DNS SRV `_ldap._tcp.dc._msdcs.mim.com` present for both DCs.
+- **Cleanup:** removed temporary `C:\ProgramData\lab-temp` from HP-1, reset Netlogon `DBFlag` to `0`, removed old NTDS/SYSVOL dirs. Checkpoint `BeforeRepromote` retained on HP-1.
+- **Docs updated:** `K3s_Homelab_Template.md` AD section rewritten as "Router1 replication failure and rebuild (2026-12-15)" with steps and verification; `mim.com` table row and intro updated to "verified on both DCs". No password values written.
+- **Open:** `mim.com\Administrator` still plaintext in `C:\AutomatedLab\Labs\Lab0\Lab.xml` (vault/rotate only with explicit confirmation); `D:\` on HP-1 not scanned; `netdom trust /verify` still exits 5 at session cleanup (separate from trust health).
+
 ## 2026-12-15 — 16:16 — mim.com credential recovered; Router1 root cause is AD replication 8614 (stale DC)
 
 - **Credential search:** recursive keyword scan of `C:\AutomatedLab`, `C:\Users\FNULNU`, `C:\Users\suryendub`, `C:\ProgramData` on HP-1 reported 0 hits (not exhaustive). Found the `mim.com` Administrator password in plaintext in `C:\AutomatedLab\Labs\Lab0\Lab.xml` (`<Domains><Domain Name="mim.com"><Administrator><UserName>Administrator</UserName><Password>...`). Value not reproduced in any repo file. `D:\` on HP-1 was not verified/scanned.

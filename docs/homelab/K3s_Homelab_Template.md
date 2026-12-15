@@ -366,18 +366,19 @@ Two AD domains are in use, each on a different Hyper-V host: `lab.local` (IAMLab
 `mim.com` (Lab0) on HP-1. The table records the layout as of 2026-12-15, after the Lab0 and IAMLab
 VMs were started. `lab.local` is fully verified. `mim.com` is running and fully verified from
 inside the domain using the recovered `mim.com\Administrator` credential (ADWS/PSDirect on both
-`DC1` and `Router1`); the trust object on `DC1` is BiDirectional/ForestTransitive and
-`nltest /sc_verify:mim.com` from `DC01` succeeds. `Router1` is a **stale DC**: it has not
-replicated since 2025-02-10 (error 8614, tombstone lifetime exceeded) and therefore lacks the
-trust object — this is a replication failure, not a trust-secret failure (see “Router1 replication
-failure” below). `netdom trust /verify` still exits 5 at the final session-deletion step.
+`DC1` and `Router1`); the trust object is BiDirectional/ForestTransitive on both DCs and
+`nltest /sc_verify:mim.com` from `DC01` succeeds. `Router1` was rebuilt as a fresh DC on
+2026-12-15 (forced removal + metadata cleanup on `DC1` + re-promotion) after being stale since
+2025-02-10 (error 8614); replication is clean in both directions and `Router1` verifies the
+`lab.local` trust (see “Router1 replication failure and rebuild” below). `netdom trust /verify`
+still exits 5 at the final session-deletion step.
 
 #### Domains and domain controllers
 
 | Domain / forest | Host (Hyper-V) | DC | DC addresses | Domain identity / PDC | AD services | Verification status |
 | --- | --- | --- | --- | --- | --- | --- |
 | `lab.local` (IAMLab) | DELL-1 `DESKTOP-9ACV9GD` | `DC01` | `192.168.100.10` (IAMLab), `10.250.250.10` (CrossHost) | Windows2016Domain; PDC `DC01.lab.local` | DNS, KDC, Netlogon, NTDS Running | **Verified:** `Get-ADDomain`, `nltest /dsgetdc:lab.local`, DC list; single DC |
-| `mim.com` (Lab0) | HP-1 `DESKTOP-32DRFM7` | `DC1`, `Router1` | `DC1`: `192.168.11.3` (Lab0), `10.250.250.11` (CrossHost). `Router1`: `192.168.11.4` (Lab0), `192.168.0.115` (LAN), `10.250.250.2` (CrossHost) | Windows2016Domain; PDC `DC1.mim.com`; NetBIOS `mim`; GUID `e7ac67c3-72d5-4a19-948f-7a1d1fe0a81f`; all FSMO roles on `DC1` | DCs Running; `ADWS`, `DNS`, `KDC`, `Netlogon`, `NTDS` Running on both; `Get-ADDomain`/`Get-ADDomainController` verified with `mim.com\Administrator` via PSDirect on both DCs | **Verified on `DC1`:** domain info, two DCs (`DC1`, `Router1`, both GCs), all five FSMO roles on `DC1`, `Get-ADTrust` shows `lab.local` BiDirectional/ForestTransitive. **`Router1` is stale:** out of replication since 2025-02-10 (error 8614), no trust object; secure channel/network session to `DC1` broken (see below) |
+| `mim.com` (Lab0) | HP-1 `DESKTOP-32DRFM7` | `DC1`, `Router1` | `DC1`: `192.168.11.3` (Lab0), `10.250.250.11` (CrossHost). `Router1`: `192.168.11.4` (Lab0), `192.168.0.115` (LAN), `10.250.250.2` (CrossHost) | Windows2016Domain; PDC `DC1.mim.com`; NetBIOS `mim`; GUID `e7ac67c3-72d5-4a19-948f-7a1d1fe0a81f`; all FSMO roles on `DC1` | DCs Running; `ADWS`, `DNS`, `KDC`, `Netlogon`, `NTDS`, `DFSR` Running on both; `Get-ADDomain`/`Get-ADDomainController` verified with `mim.com\Administrator` via PSDirect on both DCs | **Verified on both DCs:** `Router1` rebuilt as fresh DC 2026-12-15; replication clean both ways (`repadmin /replsummary` 0 failures); both DCs are GCs; `Get-ADTrust` on both shows `lab.local` BiDirectional/ForestTransitive; `nltest /sc_verify:mim.com` and `/sc_verify:lab.local` status 0 from `Router1` |
 
 - `DC01` is the only `lab.local` DC; `nltest /dsgetdc:lab.local` returns `\\DC01.lab.local`.
 - For `mim.com`, `DC01` resolves `Router1.mim.com` (`192.168.0.115`) and `DC1.mim.com`
@@ -470,61 +471,71 @@ failure” below). `netdom trust /verify` still exits 5 at the final session-del
   earlier “not in running state” failures were the disabled Guest Service Interface, not VM state.
 - Credentials: host SSH uses the `windows-homelab-ssh` vault entry; lab VMs use the shared
   `LabAdmin` credential. No passwords are repeated in this section.
-- `lab.local` is fully verified; `mim.com` is fully verified on `DC1` using the recovered
-  `mim.com\Administrator` credential (PSDirect works on both DCs; domain info, both DCs, all
-  FSMO roles on `DC1`, trust object on `DC1`, `nltest /sc_verify:mim.com` status 0). `Router1` is
-  a stale DC: out of replication since 2025-02-10 (error 8614), no trust object, and its network
-  session/secure channel to `DC1` is broken (`DsBindWithCred` 0x80090322), which blocks a clean
-  demotion. `netdom trust /verify` still exits 5 at session cleanup, so do not use it as the sole
-  gate. No trust reset and no password change were made.
+- `lab.local` is fully verified; `mim.com` is fully verified on both `DC1` and `Router1` using the
+  recovered `mim.com\Administrator` credential (PSDirect works on both DCs; domain info, both DCs,
+  all FSMO roles on `DC1`, trust object on both DCs, `nltest /sc_verify:mim.com` status 0).
+  `Router1` was rebuilt as a fresh DC on 2026-12-15 (forced removal + metadata cleanup on `DC1` +
+  re-promotion) after being stale since 2025-02-10 (error 8614). Replication is clean in both
+  directions (`repadmin /replsummary`: 0 failures) and `Router1` now verifies the `lab.local` trust
+  (`nltest /sc_verify:lab.local` status 0, `netdom query trust /domain:lab.local` shows `<-> mim.com`).
+  `netdom trust /verify` still exits 5 at session cleanup, so do not use it as the sole gate. No
+  trust reset and no password change were made.
 
-#### Router1 replication failure (2026-12-15)
+#### Router1 replication failure and rebuild (2026-12-15)
 
-`Router1` has not replicated with `DC1` since **2025-02-10**; tombstone lifetime is **180 days**,
-so about 307 days have elapsed and replication fails with **8614 (0x21a6)** “time since the last
-replication exceeded the tombstone lifetime” (plus 8452). `repadmin /showrepl` shows 344+
-consecutive failures from `DC1` to `Router1`. `Get-ADTrust -Filter *` on `Router1` is empty and
-there are no `trustedDomain` objects in the domain NC or `CN=System`, so the trust gap is a
+Original failure (before rebuild): `Router1` had not replicated with `DC1` since **2025-02-10**;
+tombstone lifetime is **180 days**, so about 307 days had elapsed and replication failed with
+**8614 (0x21a6)** “time since the last replication exceeded the tombstone lifetime” (plus 8452).
+`repadmin /showrepl` showed 344+ consecutive failures from `DC1` to `Router1`; `Get-ADTrust -Filter *`
+on `Router1` was empty and there were no `trustedDomain` objects, so the trust gap was a
 replication/removal artifact, not a trust-secret failure. `netdom query trust /domain:lab.local`
-and `nltest /sc_verify:lab.local` from `Router1` fail with `ERROR_NO_SUCH_DOMAIN` (1355).
+and `nltest /sc_verify:lab.local` from `Router1` failed with `ERROR_NO_SUCH_DOMAIN` (1355).
+Machine-account/secure-channel state: `netdom reset ROUTER1` succeeded and
+`Test-ComputerSecureChannel` returned `True`, but `/showconn` still showed `DsBindWithCred`
+**0x80090322** (“target principal name is incorrect”); `Uninstall-ADDSDomainController` failed with
+“Managing the network session with DC1.mim.com failed — The target account name is incorrect”;
+`AllowReplicationDivergentAndCorruptPartner=1` did not clear 8614/8452 (value reset to `0`).
 
-Machine-account / secure-channel state:
+Rebuild performed (checkpoint **`BeforeRepromote`** created on HP-1 at 2026-12-15 07:06:46 is the
+rollback):
 
-- `netdom reset ROUTER1` from `DC1` succeeded; `Test-ComputerSecureChannel` with domain admin
-  returned `True`, but `/showconn` still shows `DsBindWithCred` failure **0x80090322** (“target
-  principal name is incorrect”) for the `DC1` connection.
-- `Uninstall-ADDSDomainController` on `Router1` fails: “Managing the network session with
-  DC1.mim.com failed — The target account name is incorrect.”
-- `nltest /sc_verify:Router1.mim.com` fails with `1355 0x54b ERROR_NO_SUCH_DOMAIN`.
-- Recreating the replication connection and setting
-  `AllowReplicationDivergentAndCorruptPartner=1` did not clear the 8614/8452 errors; the registry
-  value was reset to `0`.
+1. Stopped `KDC` on `Router1` (stale KDC keys were the cause of the 0x80090322 auth failures), then
+   `Uninstall-ADDSDomainController -ForceRemoval -DemoteOperationMasterRole` (with `DFSR` stopped
+   it failed at the sysvol step; stopping `KDC` and keeping `DFSR` running made it complete), then
+   rebooted. `Router1` left the domain; `NTDS`/`SYSVOL`/DNS zones were removed.
+2. On `DC1`: removed the stale `CN=ROUTER1,CN=Servers,CN=Default-First-Site-Name,...` server
+   object, the `ROUTER1` computer object and the `Router1` A record (metadata cleanup);
+   `repadmin /syncall /AdeP` clean.
+3. Removed the `DNS` role from `Router1` (prerequisite check refuses `-InstallDns:$false` while DNS
+   is installed) and set DNS clients to `192.168.11.3` during promotion; `Install-ADDSDomainController
+   -DomainName mim.com -Credential mim.com\Administrator -InstallDns:$false -SiteName
+   Default-First-Site-Name` succeeded on 2026-12-15 ~09:04 (guest time), then a reboot activated
+   the DC role.
+4. Reinstalled the `DNS` role on `Router1`; created the AD-integrated `mim.com` zone
+   (`ReplicationScope Domain`, 50 records) and `_msdcs.mim.com` zone (`Forest`, 26 records) — the
+   old `lab.local` forest-scope forwarder zone to `10.250.250.10` replicated automatically.
+   DNS clients: `Lab0 0` = `192.168.11.3, 192.168.11.4`, `Default Switch WiFi 0` = `192.168.0.1`.
+5. Removed temporary credential/DSRM files from HP-1 (`C:\ProgramData\lab-temp`) and reset the
+   Netlogon debug `DBFlag` to `0`.
 
-Actions taken and current state:
+Post-rebuild verification (2026-12-15 ~09:11–09:20 guest time):
 
-- Hyper-V checkpoint **`BeforeRepromote`** created on HP-1 at 2026-12-15 07:06:46.
-- `Router1` started (was Off), now Running with 1 GiB assigned; `DC1` Running. HP-1
-  `CA-ISSUING`/`CA-ROOT` remain Off. DELL-1: `DC01`, `ROUTER01`, `SRV01`, `CA-ISSUING` Running,
-  `CA-ROOT` Off.
-- No trust was reset, no `mim.com` password was changed, and no password value is recorded here.
-
-Recommended next step (not yet done):
-
-1. Force-demote and re-promote `Router1` (checkpoint `BeforeRepromote` is the rollback), or
-   force-remove it and run metadata cleanup on `DC1`, then re-promote as a new DC. A clean
-   `Uninstall-ADDSDomainController` is currently blocked by the broken network session.
-2. After re-promotion verify: `repadmin /showrepl` and `repadmin /replsummary` clean;
-   `Get-ADTrust -Filter *` on `Router1` shows `lab.local` BiDirectional/ForestTransitive;
-   `Get-ADDomainController -Filter *` lists both DCs; `netdom query trust /domain:lab.local`
-   and `nltest /sc_verify:lab.local` succeed from `Router1`. (`netdom trust ... /verify` from
-   `DC01` exiting 5 at session cleanup is separate from trust health.)
-3. If re-promotion is too disruptive, restore `BeforeRepromote` and document `Router1` as a
-   stale/offline DC with the trust only on `DC1`; the lab remains functional through `DC1` but is
-   not two-DC replicated.
-4. The `mim.com\Administrator` password is stored in plaintext in
-   `C:\AutomatedLab\Labs\Lab0\Lab.xml`. Consider moving it to the Mac vault, removing the
-   plaintext entry and rotating it — only with explicit confirmation. `D:\` on HP-1 was not
-   verified/scanned.
+- `Get-ADDomainController -Filter *` on both DCs lists `DC1` and `ROUTER1`, both GCs; all FSMO
+  roles remain on `DC1`.
+- `repadmin /replsummary` on both DCs: `DC1` and `ROUTER1` 0 failures; `repadmin /showrepl /csv`
+  shows `DC1 → ROUTER1` and `ROUTER1 → DC1` with 0 failures and recent success times.
+- `Get-ADTrust -Filter *` on both `DC1` and `Router1` shows `lab.local` `BiDirectional`
+  `ForestTransitive`.
+- `nltest /sc_verify:mim.com` on `Router1` status 0; `nltest /sc_verify:lab.local` on `Router1`
+  status 0 (`Trusted DC \\DC01.lab.local`); `netdom query trust /domain:lab.local` on `Router1`
+  shows `<-> mim.com`; `netdom query dc` lists `DC1`, `ROUTER1`.
+- Router1 DNS serves both DC A records and `_ldap._tcp.dc._msdcs.mim.com` SRV for both DCs.
+- Note: `lab.local` was only reachable from HP-1 after starting DELL-1's `DC01`/`ROUTER01`/`SRV01`
+  VMs (they were Off during the rebuild); with them Running, Router1 resolves and verifies
+  `lab.local` via the `lab.local` forwarder to `10.250.250.10`.
+- Still open: the `mim.com\Administrator` password remains in plaintext in
+  `C:\AutomatedLab\Labs\Lab0\Lab.xml`; vault/rotate only with explicit confirmation. `D:\` on HP-1
+  was not verified/scanned. Checkpoint `BeforeRepromote` on HP-1 is retained as rollback.
 
 ### Network infrastructure
 
