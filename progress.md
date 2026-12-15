@@ -1597,3 +1597,10 @@ User confirmed everything else is powered off. Verified from the Mac: HP-1 (.103
 - **Final state:** both mim.com DCs answer ADWS/AD from `DC01`; `nltest /sc_verify:mim.com` status 0; `Get-ADTrust` on `DC01`/`DC1` BiDirectional/ForestTransitive; cross-forest reads work; reverse LDAP read from `DC1` to `DC=lab,DC=local` (`samAccountName=Administrator`) returns `CN=Administrator,CN=Users,DC=lab,DC=local`, proving the reverse path; Router1 ADWS fixed; `netdom /verify` remains a tool/session-cleanup limitation. Direct non-domain host management still blocked.
 - **Post-restart recheck:** `DC01`/`DC1`/`Router1`/`ROUTER01` were Off and were started; all Running. `nltest /sc_verify:mim.com` status 0; DC1/Router1 domain/user queries work; `Get-ADTrust` on DC1 BiDirectional/ForestTransitive; Router1 trust query still empty; replication metadata shows DC1↔Router1 partners with last success and no failures; `netdom query trust` exit 0; `netdom /verify` still exit 5 at session deletion.
 - **Docs updated:** `K3s_Homelab_Template.md` mim.com row, verification log, and limitations now record the Router1 restart, the empty Router1 trust query, and the credential/PSDirect results. No commit.
+
+## 2026-12-15 — 19:40 — Committed and pushed the trust/docs review
+
+- Committed the two modified files (`progress.md`, `docs/homelab/K3s_Homelab_Template.md`) as `2cd2f14 docs(homelab): trust both ways. Router1 no stale. passwords go away` using a caveman-style message per the 2026-12-15 19:15 request; pushed to `origin/main` and confirmed `HEAD == origin/main` after `git fetch`.
+- Left `docs/.DS_Store` untracked — it is a macOS artifact and `.gitignore` does not cover it; not committed.
+- Diff secret scan: the password redaction landed correctly (`P@ssw0rd123!`/`Somepass1` now read as "redacted"); no plaintext credentials were added.
+- Next: decide whether to add `.DS_Store` to `.gitignore`; remaining open items are the Lab.xml plaintext vault/rotation decision, the `BeforeRepromote` checkpoint, and an optional `netdom /verify` retry.
