@@ -1,11 +1,35 @@
-# Cloudflare Tunnel -> Homepage + Audiobookshelf
+# Public exposure: Tailscale Funnel gates (+ historical Cloudflare Tunnels)
 
-Publishes selected in-cluster web UIs publicly via Cloudflare Tunnel. Read this
-before changing anything here: it records *why* the design looks like this, and
-several of those reasons are non-obvious dead ends that cost real time to
-rediscover.
+**Status (2026-12-31): Cloudflare Quick Tunnels are retired and deleted.** Public
+access to Audiobookshelf and Uptime Kuma now runs through **Tailscale Funnel**
+(`funnel-ingress.yaml`) into the password-gated auth proxies only:
 
-**Status (2026-10-06):** both Quick Tunnels LIVE from `nuc`. The Homepage one has
+- `https://abs-gate.tail35421d.ts.net` -> `abs-auth-proxy` (ns `media`)
+- `https://kuma-gate.tail35421d.ts.net` -> `kuma-auth-proxy` (ns `monitoring`)
+
+`homepage` is deliberately **not** Funnel-published (it has no authentication).
+Funnel is configured on an **Ingress** because Tailscale operator `v1.94.2` ignores
+`tailscale.com/funnel` on Services. Two non-obvious requirements learned on
+2026-12-31:
+
+1. **Tailnet ACL `nodeAttrs` must grant `funnel` to `tag:k8s`.** The policy only
+   granted `funnel` to `autogroup:member`, which excludes tagged proxy devices, so
+   `tailscale funnel status` said `Funnel on` locally while public DNS stayed
+   `NXDOMAIN`. Added `{ "target": ["tag:k8s"], "attr": ["funnel"] }` via Tailscale
+   API. Also beware testing with `curl` from a tailnet client: MagicDNS resolves
+   `*-gate.tail35421d.ts.net` to the proxy's `100.x` tailnet IP, giving a false
+   positive. Verify via public DNS A records (`185.40.x.x` Funnel ingress IPs).
+2. **Nginx must resolve upstreams per request.** Both auth proxy manifests use
+   `resolver 10.43.0.10 valid=10s ipv6=off;` + variable `proxy_pass` (no static
+   `upstream {}` block), so CoreDNS having 0 endpoints returns a 502 instead of
+   crashlooping nginx at config load. Edit the `.tmpl` (and `.py`) sources and
+   re-run `render-*.py` — never hand-edit the generated `.yaml`.
+
+Below is the historical Cloudflare Tunnel record, kept for its failure-mode
+analysis and gate design. The Quick Tunnel Deployments and their manifests were
+removed on 2026-12-31.
+
+**Historical status (2026-10-06):** both Quick Tunnels LIVE from `nuc`. The Homepage one has
 been continuously healthy; the Audiobookshelf one is **intermittently unreachable
 at the edge** (~15 min of 522/523/timeouts, then self-recovers, reproduced before
 and after a connector restart) — see
@@ -42,14 +66,14 @@ VPN — nothing more.
 
 | File | Purpose |
 |---|---|
-| `cloudflared.yaml` | Namespace, ServiceAccount, empty Role, ConfigMap (both origins), Homepage Quick Tunnel |
-| `quick-tunnel-audiobookshelf.yaml` | Audiobookshelf Quick Tunnel (separate Deployment: `--url` bakes in one origin). Origin is `abs-auth-proxy.media.svc`, not ABS directly |
+| `cloudflared.yaml` | Namespace, ServiceAccount, empty Role only (no ConfigMap override; quick tunnels retired) |
+| `funnel-ingress.yaml` | **Live public path:** Tailscale Funnel Ingresses `abs-gate-funnel` (`media`) and `kuma-gate-funnel` (`monitoring`) -> `*-auth-proxy` Services |
 | `abs-gate.py` | The gate application source — a stdlib-only login form plus HMAC-signed session cookies |
 | `render-abs-auth-proxy.py` | Renders `abs-auth-proxy.yaml` from `abs-gate.py` + `abs-auth-proxy.tmpl`. `--check` fails if the committed manifest is stale (use in CI) |
 | `abs-auth-proxy.tmpl` | Manifest skeleton, with a placeholder for the gate source |
 | `abs-auth-proxy.yaml` | **Generated** — the applied manifest. Do not hand-edit; edit `abs-gate.py` or the template and re-render |
-| `quick-tunnel-kuma.yaml` | Uptime-Kuma Quick Tunnel (separate Deployment; origin is `kuma-auth-proxy.monitoring.svc`) |
 | `kuma-gate.py` | Kuma gate application source — mirror of `abs-gate.py` (same shared password, different sessionSecret + cookie name) |
+| `kuma-auth-proxy.tmpl` | Kuma gate manifest skeleton (nginx upstream resolution, gate code placeholder) |
 | `render-kuma-auth-proxy.py` | Renders `kuma-auth-proxy.yaml` from `kuma-gate.py` + `kuma-auth-proxy.tmpl`; `--check` fails if stale |
 | `kuma-auth-proxy.yaml` | **Generated** for the monitoring namespace — do not hand-edit; edit `kuma-gate.py` or the template and re-render |
 | `permanent-tunnel-homepage.yaml` | Token-based tunnel for a real domain, both origins, 2 replicas — dormant until a token is set, **and unusable until a domain is owned** |
@@ -164,11 +188,14 @@ pwsh -File Get-CloudflareTunnelUrls.ps1 -Verify
 pwsh -File Get-CloudflareTunnelUrls.ps1 -Watch -Verify -IntervalSeconds 60
 ```
 
-Repair by restarting that one connector. The URL then changes and the old one
-stays dead, which is exactly why the Quick Tunnel is not viable for daily use:
+Historical repair was restarting that connector (the URL then changed and the old
+one stayed dead, which is why Quick Tunnels are not viable for daily use — and why
+they were retired). To verify or restart the current Funnel path instead:
 
 ```bash
-kubectl -n cloudflare rollout restart deploy/cloudflared-audiobookshelf-quick
+kubectl apply -f cloudflare/funnel-ingress.yaml
+kubectl -n tailscale get pods | grep gate-funnel
+curl -s -o /dev/null -w '%{http_code}\n' https://abs-gate.tail35421d.ts.net/login
 ```
 
 The real fix for a stable, monitorable, authenticated public URL is
@@ -306,9 +333,9 @@ connectivity across every other workload. Treat it as a deliberate future
 project, not a prerequisite for this deployment.
 
 **Known limits of this design:** one shared credential is weaker than per-user
-identity, and the Quick Tunnel hostname still rotates and can rot (see the
-failure mode above). Repair remains `kubectl -n cloudflare rollout restart
-deploy/cloudflared-audiobookshelf-quick`.
+identity. The rotating Quick Tunnel hostname limitation was eliminated on
+2026-12-31 by switching public exposure to stable Tailscale Funnel hostnames
+(`abs-gate` and `kuma-gate`).
 
 ### What would actually improve this
 
@@ -406,5 +433,6 @@ purchase, not a subscription.
 That removes every limit listed above except the shared password, which Access
 replaces with per-user identity.
 
-Neither quick-tunnel file is wired into the top-level `kustomization.yaml`, and
-the permanent one sleeps until a real token is set.
+None of the `cloudflare/` manifests are wired into the top-level
+`kustomization.yaml`; the permanent named-tunnel manifest sleeps until a real
+token is set. Public exposure is live via `funnel-ingress.yaml` (Tailscale Funnel).

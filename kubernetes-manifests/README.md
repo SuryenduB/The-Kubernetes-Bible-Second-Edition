@@ -24,15 +24,14 @@ kubernetes-manifests/
 │   ├── flick.yaml                  # File sharing: Go API, web, Caddy, Postgres
 ├── homepage/
 │   └── homepage.yaml               # homepage ns (gethomepage dashboard + ConfigMap + Tailscale svc)
-├── cloudflare/                     # cloudflare ns (Cloudflare Tunnels, standalone apply)
-│   ├── README.md                   # public-exposure guide: gate, edge-rot failure mode, no-domain constraints
-│   ├── cloudflared.yaml            # LIVE: ns + RBAC + Homepage Quick Tunnel (hardened)
-│   ├── quick-tunnel-audiobookshelf.yaml  # LIVE: ABS Quick Tunnel -> nginx gate
+├── cloudflare/                     # cloudflare ns + gates (public access via Tailscale Funnel, standalone apply)
+│   ├── README.md                   # public-exposure guide: gate, Funnel setup, historical Cloudflare post-mortems
+│   ├── cloudflared.yaml            # shared ns + empty RBAC only (quick tunnels retired 2026-12-31)
+│   ├── funnel-ingress.yaml         # LIVE: Tailscale Funnel Ingresses -> ABS + Kuma auth proxies (public, gated)
 │   ├── abs-gate.py                 # gate source: login form + HMAC session cookies
 │   ├── render-abs-auth-proxy.py    # renders the manifest from source; --check fails if stale (CI)
 │   ├── abs-auth-proxy.tmpl         # manifest skeleton with a gate-code placeholder
 │   ├── abs-auth-proxy.yaml         # LIVE: GENERATED from the two files above - do not hand-edit
-│   ├── quick-tunnel-kuma.yaml      # LIVE: Uptime-Kuma Quick Tunnel -> kuma-auth-proxy (monitoring ns)
 │   ├── kuma-gate.py                # Kuma gate source (mirror of abs-gate.py; shared password, own session domain)
 │   ├── render-kuma-auth-proxy.py   # renders kuma-auth-proxy.yaml from source; --check fails if stale (CI)
 │   ├── kuma-auth-proxy.tmpl        # manifest skeleton with a gate-code placeholder
@@ -71,9 +70,9 @@ kubernetes-manifests/
 | 1 | `ai` | Ollama + Open WebUI | `base/ollama-deployment.yaml` |
 | 2 | `linguacafe` | LinguaCafe (reading app + MariaDB + Redis) | `linguacafe/` |
 | 3 | `iiqstack` | SailPoint IdentityIQ + LDAP + ActiveMQ + MSSQL + Mailpit | `iiq-stateful.yaml` (+ `iiq misc/` for init job & recovery docs) |
-| 4 | `media` | AudioBookshelf (also public via Cloudflare Quick Tunnel), Calibre-Web, Chaptarr, Immich, Flick | `media/` + `cloudflare/quick-tunnel-audiobookshelf.yaml` |
-| 5 | `homepage` | gethomepage dashboard (public via Cloudflare Quick Tunnel) | `homepage/homepage.yaml` + `cloudflare/cloudflared.yaml` |
-| 6 | `monitoring` | Beszel, Uptime Kuma (also public via Cloudflare Quick Tunnel, gated), Dozzle, Gotify | `monitoring/` + `cloudflare/quick-tunnel-kuma.yaml` |
+| 4 | `media` | AudioBookshelf (also public via Tailscale Funnel gate), Calibre-Web, Chaptarr, Immich, Flick | `media/` + `cloudflare/abs-auth-proxy.yaml` + `cloudflare/funnel-ingress.yaml` |
+| 5 | `homepage` | gethomepage dashboard (tailnet only; ungated so never Funnel-published) | `homepage/homepage.yaml` |
+| 6 | `monitoring` | Beszel, Uptime Kuma (also public via Tailscale Funnel gate), Dozzle, Gotify | `monitoring/` + `cloudflare/kuma-auth-proxy.yaml` + `cloudflare/funnel-ingress.yaml` |
 | 7 | `server-management` | RemotePower | `server-management/` |
 | 8 | `netbox` | NetBox (DCIM/IPAM + PostgreSQL + Redis + Worker) | `netbox/` | `netbox.tail35421d.ts.net` |
 
@@ -100,46 +99,45 @@ annotations:
   tailscale.com/hostname: "my-app"
 ```
 
-## Public Access (Cloudflare Tunnels -> Homepage + Audiobookshelf + Uptime Kuma)
+## Public Access (Tailscale Funnel -> Audiobookshelf + Uptime Kuma gates)
 
-Homepage and Audiobookshelf are published via Cloudflare **Quick Tunnels** (no
-token, ephemeral `*.trycloudflare.com` URLs). Read `cloudflare/README.md` before
-changing anything here — it documents the session-cookie gate in front of
-Audiobookshelf, the silent edge-route failure mode, and why CF Access and named
-tunnels are both unavailable without owning a domain.
+As of 2026-12-31, public access for Audiobookshelf and Uptime Kuma runs over
+**Tailscale Funnel** (`cloudflare/funnel-ingress.yaml`) pointing at the
+password-gated auth proxies — replacing the Cloudflare Quick Tunnels (which
+rotated hostnames, rotted at the edge, and could not reach `api.trycloudflare.com`
+from the cluster). Both Funnel endpoints and their gate proxies use stable names:
 
-Audiobookshelf and Uptime Kuma are **gated** (session-cookie gate); Homepage is
-not (a dashboard holds no library data). All URLs are ephemeral and can rot —
-never record one in a document. Get the current set on demand:
+- `https://abs-gate.tail35421d.ts.net` → `abs-auth-proxy` (`media`)
+- `https://kuma-gate.tail35421d.ts.net` → `kuma-auth-proxy` (`monitoring`)
+
+`homepage` is **never** published to Funnel (it has no authentication). Public
+Funnel requires the tailnet ACL policy to grant `nodeAttrs` `funnel` to `tag:k8s`
+(`autogroup:member` alone excludes tagged devices); added to the tailnet policy on
+2026-12-31. Auth proxy nginx configs resolve their upstream per request via
+`resolver 10.43.0.10` so a CoreDNS outage causes a 502, not an nginx crashloop.
 
 ```bash
-pwsh -File ./WindowsLab/Get-CloudflareTunnelUrls.ps1 -Verify   # exits 1 if one is dead
-```
-
-```bash
-# Deploy
-kubectl apply -f cloudflare/cloudflared.yaml                  # Homepage
+# Deploy gates and Funnel ingresses (from kubernetes-manifests/)
 kubectl apply -f cloudflare/abs-auth-proxy.yaml               # ABS gate (generated; see below)
-kubectl apply -f cloudflare/quick-tunnel-audiobookshelf.yaml  # ABS Quick Tunnel -> the gate
-kubectl apply -f cloudflare/quick-tunnel-kuma.yaml            # Kuma Quick Tunnel -> its gate (2026-10-17)
-kubectl apply -f cloudflare/kuma-auth-proxy.yaml              # Kuma gate (generated; applies to monitoring ns)
+kubectl apply -f cloudflare/kuma-auth-proxy.yaml              # Kuma gate (generated; monitoring ns)
+kubectl apply -f cloudflare/funnel-ingress.yaml               # Public Funnel -> password-gated proxies
 
-# Regenerate a gate manifest after editing its source
+# Regenerate a gate manifest after editing its source (.py or .tmpl)
 cd cloudflare && python3 render-abs-auth-proxy.py && kubectl apply -f abs-auth-proxy.yaml
 cd cloudflare && python3 render-kuma-auth-proxy.py && kubectl apply -f kuma-auth-proxy.yaml
 
-# Permanent named tunnel (needs token AND a domain you own; standby manifest)
+# Permanent named Cloudflare tunnel (needs token AND a domain you own; standby manifest)
 kubectl apply -f cloudflare/permanent-tunnel-homepage.yaml
 ```
 
-`abs-auth-proxy.yaml` is **generated**. `abs-gate.py` is the application source
-and `abs-auth-proxy.tmpl` the skeleton; run `python3 render-abs-auth-proxy.py`
-after editing either. `--check` exits non-zero when the committed manifest is
-stale, which is the CI hook. The rendered Deployment carries a `gate-sha256` pod
-annotation so a code change actually rolls the pods — ConfigMap updates alone do
-not.
+`abs-auth-proxy.yaml` and `kuma-auth-proxy.yaml` are **generated**. The `.py` files
+are the gate source and the `.tmpl` files the skeleton; run the matching
+`python3 render-*.py` after editing either. `--check` exits non-zero when the
+committed manifest is stale, which is the CI hook. The rendered Deployment
+carries a `gate-sha256` pod annotation so a code change actually rolls the pods —
+ConfigMap updates alone do not.
 
-The `cloudflare/` manifests are intentionally NOT part of the top-level `kustomization.yaml` — the Quick Tunnel is ephemeral and the permanent manifest ships with a placeholder token that sleeps until a real token is set.
+The `cloudflare/` manifests are intentionally NOT part of the top-level `kustomization.yaml`.
 
 ## Storage
 

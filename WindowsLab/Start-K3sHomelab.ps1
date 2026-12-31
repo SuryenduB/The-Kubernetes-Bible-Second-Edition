@@ -1070,8 +1070,14 @@ function Get-PodPvcClaims {
 function Get-StorageStatus {
     <#
         Longhorn health snapshot used as the gate before any RWO consumer is touched.
-        Returns Ok = $true only when every attached volume is healthy and every Longhorn
-        node allows scheduling.
+        Returns Ok = $true only when every attached volume is healthy and every
+        non-protected Longhorn node allows scheduling.
+        Protected nodes (etcd members: nuc, server-236, server-252) run Longhorn
+        scheduling OFF by design - they carry no workload and are never a restore
+        target - so an allowScheduling=$false there is standing configuration, not a
+        fault. Counting it used to trip this gate permanently ("2 node(s) unschedulable")
+        and made the Deployment restart phase skip. They are reported separately as
+        IntentionallyUnschedulableNodes and excluded from Ok.
     #>
     [CmdletBinding()]
     param()
@@ -1107,11 +1113,21 @@ function Get-StorageStatus {
         }
     }
 
+    $protected = @(Get-ProtectedNodeNames)
     $unschedulable = [System.Collections.Generic.List[string]]::new()
+    $intentionallyUnschedulable = [System.Collections.Generic.List[string]]::new()
     foreach ($lhNode in $lhNodes) {
         $allow = Get-Prop (Get-Prop $lhNode 'spec') 'allowScheduling'
         if ($allow -eq $false) {
-            $unschedulable.Add((Get-Prop (Get-Prop $lhNode 'metadata') 'name'))
+            $name = Get-Prop (Get-Prop $lhNode 'metadata') 'name'
+            if ($protected -contains $name) {
+                # Deliberate configuration, not a fault - see function header.
+                $intentionallyUnschedulable.Add($name)
+                Write-Info ("storage: longhorn scheduling is intentionally off on protected node '{0}' (not counted as a fault)" -f $name)
+            }
+            else {
+                $unschedulable.Add($name)
+            }
         }
     }
 
@@ -1123,6 +1139,7 @@ function Get-StorageStatus {
         Detached            = @($detached)
         Faulted             = @($faulted)
         UnschedulableNodes  = @($unschedulable)
+        IntentionallyUnschedulableNodes = @($intentionallyUnschedulable)
         Ok                  = ($volumes.Count -gt 0 -and $attachedDegraded.Count -eq 0 -and
             $faulted.Count -eq 0 -and $unschedulable.Count -eq 0)
     }
