@@ -19,11 +19,14 @@ Funnel is configured on an **Ingress** because Tailscale operator `v1.94.2` igno
    API. Also beware testing with `curl` from a tailnet client: MagicDNS resolves
    `*-gate.tail35421d.ts.net` to the proxy's `100.x` tailnet IP, giving a false
    positive. Verify via public DNS A records (`185.40.x.x` Funnel ingress IPs).
-2. **Nginx must resolve upstreams per request.** Both auth proxy manifests use
-   `resolver 10.43.0.10 valid=10s ipv6=off;` + variable `proxy_pass` (no static
-   `upstream {}` block), so CoreDNS having 0 endpoints returns a 502 instead of
-   crashlooping nginx at config load. Edit the `.tmpl` (and `.py`) sources and
-   re-run `render-*.py` — never hand-edit the generated `.yaml`.
+2. **Nginx must resolve upstreams per request, with a full FQDN.** Both auth proxy
+   manifests use `resolver 10.43.0.10 valid=10s ipv6=off;` + variable `proxy_pass`
+   (no static `upstream {}` block) targeting `*.svc.cluster.local` — **not** the
+   short `*.svc` name, because nginx's `resolver` ignores `/etc/resolv.conf` search
+   domains and `audiobookshelf.media.svc` returned `NXDOMAIN` (post-login 502).
+   With FQDN + variable proxy_pass, CoreDNS having 0 endpoints returns a 502
+   instead of crashlooping nginx at config load. Edit `.tmpl` (and `.py`) sources
+   and re-run `render-*.py` — never hand-edit the generated `.yaml`.
 
 Below is the historical Cloudflare Tunnel record, kept for its failure-mode
 analysis and gate design. The Quick Tunnel Deployments and their manifests were

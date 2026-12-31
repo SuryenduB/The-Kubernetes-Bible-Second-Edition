@@ -154,19 +154,10 @@ data:
       proxy_read_timeout 3600s;
       send_timeout 3600s;
 
-      # Resolve the upstream per request, not once when the config loads.
-      #
-      # With a plain `upstream { server foo.ns.svc:80; }` block nginx resolves
-      # the name exactly once, at worker-config load time, and refuses to start
-      # if CoreDNS has no endpoint at that instant:
-      #   [emerg] host not found in upstream "audiobookshelf.media.svc"
-      # That is what crashlooped this pod ~2,180 times on 2026-12-31 while the
-      # cluster's DNS had zero ready endpoints. Using a variable in proxy_pass
-      # defers resolution to request time and honours the resolver TTL, so a
-      # DNS blip costs one 502 instead of a crashloop.
-      #
-      # Trade-off: no upstream{} block means no keepalive pool, so each proxied
-      # request opens a new connection. Correctness beats pooling here.
+      # Resolve upstream per request instead of once at config load.
+      # A static upstream{} fails startup with [emerg] host not found if
+      # CoreDNS has 0 endpoints, which crashlooped this proxy ~2,180 times.
+      # Variable proxy_pass + resolver turns a DNS blip into a 502 instead.
       resolver 10.43.0.10 valid=10s ipv6=off;
       resolver_timeout 5s;
 
@@ -260,98 +251,9 @@ data:
           # only runs on the gate's path) and @gate_login decides explicitly.
           error_page 401 = @gate_login;
 
-        # Target for proxy_pass; see the resolver note above.
-        set $abs_upstream audiobookshelf.media.svc;
-
-        # 8080, not 80: this container is uid 101 with every capability
-        # dropped, so it cannot bind a privileged port. The Service maps
-        # 80 -> 8080 so callers are unaffected.
-        listen 8080;
-        server_name _;
-
-        # Gate order matters: reject floods before spending CPU on bcrypt.
-        limit_req zone=absreq burst=20 nodelay;
-        limit_conn absconn 20;
-
-        # Health endpoint stays open (no password) so probes can check the proxy
-        # without credentials. Answers locally rather than proxying: ABS's own
-        # /healthcheck sits behind the gate above, so probing it here would
-        # return 401 and never let the pod become Ready.
-        location = /healthz {
-          access_log off;
-          default_type text/plain;
-          return 200 "ok\n";
-        }
-
-        # The gate: the abs-gate sidecar on loopback validates the signed
-        # session cookie. Internal, so nginx never routes to it from outside.
-        #
-        # 200 = valid session, 401 = no session. nginx distinguishes this from
-        # Audiobookshelf's own 401 with $gate_denied (the auth_request
-        # subrequest status) and redirects only in that case, so a failed ABS
-        # login shows the ABS login form rather than looping back here.
-        location = /_gate_authz {
-          internal;
-          proxy_pass http://127.0.0.1:9001/authz;
-          proxy_pass_request_body off;
-          proxy_set_header Content-Length "";
-          proxy_set_header Cookie $http_cookie;
-          proxy_set_header X-Real-IP $remote_addr;
-          proxy_set_header X-Forwarded-Proto $scheme;
-          proxy_set_header X-Forwarded-Host $http_host;
-          proxy_set_header X-Original-URI $request_uri;
-
-          # No auth_request_set here: those belong in the location that calls
-          # auth_request (see location / and $gate_denied).
-        }
-
-        # Login form. Rate limited harder than the app itself because it is the
-        # only endpoint that takes a password.
-        location = /login {
-          limit_req zone=abslogin burst=10 nodelay;
-          proxy_pass http://127.0.0.1:9001;
-          proxy_set_header Host $http_host;
-          proxy_set_header X-Real-IP $remote_addr;
-          proxy_set_header X-Forwarded-Proto $scheme;
-          proxy_set_header X-Forwarded-Host $http_host;
-        }
-
-        location = /logout {
-          proxy_pass http://127.0.0.1:9001;
-          proxy_set_header Host $http_host;
-          proxy_set_header X-Real-IP $remote_addr;
-          proxy_set_header Cookie $http_cookie;
-          proxy_set_header X-Forwarded-Proto $scheme;
-        }
-
-        location @gate_login {
-          # Only reached for the gate's own 401: ABS's 401 leaves $gate_denied
-          # empty, so error_page falls through and ABS's response is served
-          # as-is. $gate_denied is inherited from the main request's
-          # auth_request subrequest.
-          if ($gate_denied) {
-            return 302 /login;
-          }
-          return 401;
-        }
-
-        location / {
-          # Gate first, then proxy to ABS in the same location: auth_request
-          # runs as an access-phase subrequest, so an invalid cookie never
-          # reaches Audiobookshelf.
-          auth_request /_gate_authz;
-          auth_request_set $gate_denied $upstream_status;
-
-          # Redirect to the gate's login page when the 401 came from the gate.
-          #
-          # A redirect driven by error_page 401 = $var is what this originally
-          # used and it is wrong: nginx resolves the variable per-request but
-          # still emits the redirect when it is empty, so an Audiobookshelf 401
-          # turned into a bodyless 302 that bounced the SPA back to itself.
-          # $gate_denied distinguishes the two 401s reliably (the subrequest
-          # only runs on the gate's path) and @gate_login decides explicitly.
-          error_page 401 = @gate_login;
-
+          # Full FQDN required: nginx resolver sends direct DNS queries
+          # and does not apply resolv.conf search domains (short name -> NXDOMAIN).
+          set $abs_upstream audiobookshelf.media.svc.cluster.local;
           proxy_pass http://$abs_upstream:80;
           proxy_http_version 1.1;
 
@@ -611,15 +513,10 @@ metadata:
   labels:
     app: abs-auth-proxy
   annotations:
-    # ClusterIP only, and deliberately NOT exposed with tailscale.com/expose.
-    # Tailnet access to Audiobookshelf goes to the app itself; a tailnet client
-    # is already authenticated by Tailscale, so that path skips the password.
-    #
-    # The public internet path is a Funnel Ingress (see
-    # funnel-ingress.yaml) which targets THIS password-gated Service, never the
-    # app. Funnel is declared on the Ingress because this operator revision
-    # only honours tailscale.com/funnel there; annotating the Service produces
-    # proxy pods that report "No serve config" and serve nothing.
+    # ClusterIP only, deliberately NOT exposed with tailscale.com/expose.
+    # Public internet access goes through Tailscale Funnel (funnel-ingress.yaml)
+    # which points at THIS password-gated Service. Funnel is declared on the
+    # Ingress because operator v1.94.2 only honours tailscale.com/funnel there.
     kubernetes-specialist/review: "reviewed 2026-12-31; ClusterIP only, public path is the funnel Ingress"
 spec:
   type: ClusterIP
