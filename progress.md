@@ -350,3 +350,15 @@ User resumed the pending Option A task (clean `abs-gate`/`kuma-gate` Funnel name
 - **`Start-K3sHomelab.ps1` robustness verified:** `Get-StorageStatus` excludes protected nodes' intentional `allowScheduling=false` from the fault gate (`IntentionallyUnschedulableNodes` reported separately). PowerShell AST parse OK; Freehand's full `-DryRun` (report `WindowsLab/logs/start-report-20261231-171104.json`) exited `0` (`Result: cluster is healthy`).
 - **Cluster state:** all 10 nodes `Ready`, Tailscale Funnel proxies `1/1`, gates `2/2` on both replicas with 0 restarts.
 - **Follow-up (user: ignore unrelated files, commit/push relevant):** verified all task-relevant changes were already in `bf578d3` on `origin/main`. Remaining untracked/modified items (`AGENTS.md`, `vcat_cookies.txt`, `.workbuddy-ai/`, `desktop-commander/`, `docs/agents/`, `.DS_Store`, `herald_norule.bin`, the Freehand transcript export) are intentionally left uncommitted.
+
+## 2026-12-31 18:08 — Answered Audiobookshelf access paths (public / Tailscale / WLAN), read-only
+
+- Verified live: public `https://abs-gate.tail35421d.ts.net` (Funnel, password gate) works; Tailscale `http://audiobookshelf.tail35421d.ts.net` (direct Service proxy `ts-audiobookshelf-*`, `tailscale.com/hostname=audiobookshelf`) returns HTTP 200.
+- WLAN without Tailscale has no direct LAN URL: `audiobookshelf` Service is `ClusterIP` only, no Ingress/IngressRoute/NodePort (Traefik returns 404). WLAN options: use the public Funnel URL, enable Tailscale on the device, or `kubectl port-forward`. Explained to user; no changes made.
+
+## 2026-12-31 18:11 — Added permanent LAN NodePort access for Audiobookshelf
+
+User did not want a temporary workaround (`kubectl port-forward`) for WLAN access. Added a declarative, permanent Service `audiobookshelf-lan` (`type: NodePort`, `nodePort: 30080`) in `kubernetes-manifests/media/audiobookshelf.yaml` (already included in `media/kustomization.yaml`), kept separate from the existing Tailscale-exposed `audiobookshelf` Service so the Tailscale proxy and ClusterIP consumers are untouched. Updated `kubernetes-manifests/README.md` media row.
+
+- Live applied and verified from LAN (bypassing proxies with `--noproxy '*'`): `http://192.168.0.21:30080/` and `/healthcheck` both `200` (also verified `192.168.0.19`, `.20`, `.252` on `:30080`). Tailscale `http://audiobookshelf.tail35421d.ts.net` still `200`.
+- `audiobookshelf-lan` intentionally skips the `abs-auth-proxy` gate (same as direct tailnet access — local trusted WiFi only, no public Funnel/Ingress points at it). Recommend `http://192.168.0.21:30080` (`nuc`, stable LAN IP).

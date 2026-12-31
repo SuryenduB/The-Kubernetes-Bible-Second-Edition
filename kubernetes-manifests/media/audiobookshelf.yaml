@@ -130,6 +130,31 @@ spec:
     targetPort: 80
 
 ---
+# Permanent LAN-only access (no Tailscale, no internet round-trip) from any device
+# on the home WiFi/LAN via http://192.168.0.21:30080 (or any Ready node's LAN IP:30080).
+# Kept as a separate Service from `audiobookshelf` so the Tailscale operator proxy
+# and the ClusterIP consumers (abs-auth-proxy, Homepage siteMonitor) are untouched.
+# Note: like the direct tailnet URL, this skips the abs-auth-proxy password gate;
+# it is exposed only on the local LAN. `nuc` (192.168.0.21) is the stable LAN IP to use.
+apiVersion: v1
+kind: Service
+metadata:
+  name: audiobookshelf-lan
+  namespace: media
+  labels:
+    app: audiobookshelf
+spec:
+  type: NodePort
+  selector:
+    app: audiobookshelf
+  ports:
+  - name: http
+    protocol: TCP
+    port: 80
+    targetPort: 80
+    nodePort: 30080
+
+---
 # PodDisruptionBudget
 apiVersion: policy/v1
 kind: PodDisruptionBudget

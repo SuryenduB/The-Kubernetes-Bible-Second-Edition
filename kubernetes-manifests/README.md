@@ -70,7 +70,7 @@ kubernetes-manifests/
 | 1 | `ai` | Ollama + Open WebUI | `base/ollama-deployment.yaml` |
 | 2 | `linguacafe` | LinguaCafe (reading app + MariaDB + Redis) | `linguacafe/` |
 | 3 | `iiqstack` | SailPoint IdentityIQ + LDAP + ActiveMQ + MSSQL + Mailpit | `iiq-stateful.yaml` (+ `iiq misc/` for init job & recovery docs) |
-| 4 | `media` | AudioBookshelf (also public via Tailscale Funnel gate), Calibre-Web, Chaptarr, Immich, Flick | `media/` + `cloudflare/abs-auth-proxy.yaml` + `cloudflare/funnel-ingress.yaml` |
+| 4 | `media` | AudioBookshelf (LAN `http://192.168.0.21:30080`, Tailscale `http://audiobookshelf.tail35421d.ts.net`, public via Tailscale Funnel gate), Calibre-Web, Chaptarr, Immich, Flick | `media/` + `cloudflare/abs-auth-proxy.yaml` + `cloudflare/funnel-ingress.yaml` |
 | 5 | `homepage` | gethomepage dashboard (tailnet only; ungated so never Funnel-published) | `homepage/homepage.yaml` |
 | 6 | `monitoring` | Beszel, Uptime Kuma (also public via Tailscale Funnel gate), Dozzle, Gotify | `monitoring/` + `cloudflare/kuma-auth-proxy.yaml` + `cloudflare/funnel-ingress.yaml` |
 | 7 | `server-management` | RemotePower | `server-management/` |
