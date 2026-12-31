@@ -434,3 +434,9 @@ Owner asked to execute the Cloudflare backup access procedure and help them get 
   - Also typed `absproxy` + new gate password into gate forms on Funnel ABS, Funnel Kuma, and Cloudflare Kuma — all three passed the gate cleanly.
 - Deleted all temp plaintext/hash files and temp bcrypt venv after testing. Committed updated hash manifests (no plaintext passwords in git) + `progress.md`.
 - 19:29 re-check (read-only): all four public `/login` URLs still `200` (Funnel `abs-gate`/`kuma-gate` and Cloudflare `columns-switched-microwave-edge` / `fireplace-mask-careers-apartments`); Cloudflare pods 0 restarts.
+
+## 2026-12-31 20:54 — Checked whether Audiobookshelf runs the latest image (read-only)
+
+- Live Deployment `media/audiobookshelf` runs pinned `ghcr.io/advplyr/audiobookshelf:2.37.2` (`imagePullPolicy: IfNotPresent`, pinned in commit `5e716b3` on 2026-11-15); running digest `sha256:b897c33f...` matches GHCR tag `2.37.2` (`2026-10-23`).
+- Upstream (repo moved `advplyr/audiobookshelf` -> `audiobookshelf/audiobookshelf`, GitHub API 301): latest release is **v3.0.1** (2026-12-22), GHCR tag `3.0.1` digest `sha256:75bb72d4...` (= `:latest`); v3.0.0 released 2026-12-20. Latest v2 release is **v2.39.0** (2026-12-13; intermediate v2.38.0 on 2026-11-17).
+- v3 breaking change: legacy user API tokens removed (API keys instead); new React web client; `ROUTER_BASE_PATH` default `/audiobookshelf` unchanged from v2; v3.0.1 specifically fixes router base-path startup crash (#5876). No upgrade performed — presented options (stay, 2.39.0 minor bump, or 3.0.1 major upgrade with `/config` backup first) to owner.
