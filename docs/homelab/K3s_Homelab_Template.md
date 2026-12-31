@@ -108,8 +108,9 @@ Use these runbooks for cluster operations:
 > 4. **Audiobookshelf runs `3.0.1`** (upgraded 2026-12-31 from `2.37.2` to pinned
 >    `ghcr.io/advplyr/audiobookshelf:3.0.1`). v3 uses the new React web client and **removes
 >    legacy API tokens** (use API keys or password login; mobile apps may need re-login).
->    Pre-upgrade verified cold backup of `/config` is kept on this Mac outside git at
->    `/Users/macbookpro/backups/audiobookshelf/20261231-pre-v3.0.1/`.
+>    The temporary pre-upgrade cold backup of `/config` that was verified on the Mac prior
+>    to the rollout was deleted at the owner's request after E2E passed (no local rollback
+>    archive remains from that snapshot).
 > 5. **Funnel URL from a Tailscale-connected device:** MagicDNS resolves
 >    `abs-gate.tail35421d.ts.net` to the tailnet proxy IP (`100.x`) which does not serve
 >    public `:443`. When Tailscale is ON use the tailnet URL; use Funnel only when
