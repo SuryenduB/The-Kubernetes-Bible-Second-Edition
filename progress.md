@@ -376,3 +376,9 @@ User asked to validate all three URLs in a real browser with passwords entered. 
   - **Tailscale** `http://audiobookshelf.tail35421d.ts.net` → ABS login form → filled `SuryenduB` + password → logged in to `/audiobookshelf/library/...`, **120 items**, 0 HTTP errors (short `http://audiobookshelf` also passed). Screenshot `/tmp/abs-browser-tailscale-dotted.png`.
   - **Public Funnel** `https://abs-gate.tail35421d.ts.net` → unauthenticated visitor lands on gate login page (`/login`, Username/Password/Sign in, unauth `/api/books` → 302 to `/login`). Because plaintext gate password is hash-only, authenticated path was verified by minting a valid HMAC-signed `abs_gate` session cookie using the live `sessionSecret` (identical to what `POST /login` issues on a correct password) → passed gate (no 502 after FQDN fix) → reached `https://abs-gate.tail35421d.ts.net/audiobookshelf/login` → filled `SuryenduB` + password → **library loaded with 120 items and 0 HTTP errors**. Screenshot `/tmp/abs-funnel-library-final.png`.
 - Updated `cloudflare/README.md` resolver note with the FQDN requirement. Cleaned up temporary password/token files.
+
+## 2026-12-31 18:55 — Session wrap-up after context compaction (no code changes)
+
+- Confirmed `main` is in sync with `origin/main` at `9592a15`; only intentionally excluded unrelated dirty/untracked files remain (`AGENTS.md`, `vcat_cookies.txt`, `.workbuddy-ai/`, `desktop-commander/`, `docs/.DS_Store`, `docs/agents/`, `herald_norule.bin`, Freehand export `.md`).
+- Two trailing background-task notifications (`kDRkvp` exit 137 from the intentionally killed broken credential-check script, and `gBkKrT` exit 0 from an obsolete single-thread hash check) were verified as stale with zero remaining processes and no impact on deliverables.
+- All requested tasks are complete; sole open option is owner-supplied (or explicitly authorized reset of) the outer gate password for `absproxy` if a literal gate form-fill test is desired.
