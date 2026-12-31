@@ -389,3 +389,8 @@ User asked to validate all three URLs in a real browser with passwords entered. 
 - Explained to user: on mobile data or any non-home internet without Tailscale, use `https://abs-gate.tail35421d.ts.net` (outer gate login as `absproxy`, then inner ABS login as `SuryenduB`). Avoid the `-1` hostnames and tailnet-only `audiobookshelf.tail35421d.ts.net` / `192.168.0.21:30080`.
 - Noted WorkBuddy's open preview tab `/tmp/check_creds.py` points to an already-deleted temp script; can be closed. No cluster changes made.
   - Re-delivered notifications for `kDRkvp` (exit 137, intentionally killed) and `gBkKrT` (exit 0, 0 gate password matches) acknowledged; removed leftover temp venv `/tmp/bcrypt-venv`. Verified no `check_creds` processes and no `/tmp/.gate_pw_match` or `/tmp/check_creds.py` files remain.
+
+## 2026-12-31 19:02 — Confirmed zero Cloudflare dependency for public ABS/Kuma access (read-only)
+
+- Live cluster check: zero `cloudflare`/`cloudflared` pods anywhere; `cloudflare` namespace (86d old) has no resources (`kubectl -n cloudflare get all` empty). Only Ingresses are `abs-gate-funnel` and `kuma-gate-funnel` (class `tailscale`).
+- `permanent-tunnel-homepage.yaml` remains only as an unapplied, un-kustomized template with placeholder token on disk — nothing running from it. Public ABS/Kuma paths use Tailscale Funnel end-to-end (Tailscale relays + Let's Encrypt cert + WireGuard into cluster), no Cloudflare account, tunnel daemon, proxy or DNS dependency.
