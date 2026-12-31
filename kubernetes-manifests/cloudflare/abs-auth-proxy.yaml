@@ -31,8 +31,9 @@
 #   1. abs-gate cookie   - PBKDF2-HMAC-SHA256 password check, HMAC-signed
 #      session cookie. Replaced an earlier auth_basic design that Chrome
 #      re-challenged endlessly over HTTP/2 at the edge.
-#   2. limit_req         - 10 r/s sustained, 2x burst per client IP for the app,
-#      1 r/s for the login form. Defeats credential stuffing.
+#   2. limit_req         - 30 r/s sustained, burst 100 per client IP for dynamic
+#      app/API requests (immutable /_next/static/ chunks exempt so the v3 React
+#      client's parallel chunk loads never hit 429), 1 r/s for gate login form.
 #   3. ABS own login     - still required, unchanged.
 #
 # There is no fourth layer to add and no app setting to disable: Audiobookshelf
@@ -143,7 +144,15 @@ data:
       absolute_redirect off;
 
       # Rate limit by client IP. zone is shared state across workers.
-      limit_req_zone $binary_remote_addr zone=absreq:10m rate=10r/s;
+      # Immutable hashed Next.js static chunks are exempt (empty map key): v3's
+      # React client fetches dozens of chunks concurrently on first paint, and
+      # all tunnel traffic arrives from shared proxy pod IPs. Dynamic API/page
+      # and login endpoints remain rate-limited (v3 3.0.1 E2E found 429s on JS).
+      map $uri $abs_limit_key {
+        ~^/audiobookshelf/_next/static/  "";
+        default                          $binary_remote_addr;
+      }
+      limit_req_zone $abs_limit_key zone=absreq:10m rate=30r/s;
       limit_req_status 429;
       limit_conn_zone $binary_remote_addr zone=absconn:10m;
       limit_conn_status 429;
@@ -169,8 +178,8 @@ data:
         server_name _;
 
         # Gate order matters: reject floods before spending CPU on bcrypt.
-        limit_req zone=absreq burst=20 nodelay;
-        limit_conn absconn 20;
+        limit_req zone=absreq burst=100 nodelay;
+        limit_conn absconn 100;
 
         # Health endpoint stays open (no password) so probes can check the proxy
         # without credentials. Answers locally rather than proxying: ABS's own

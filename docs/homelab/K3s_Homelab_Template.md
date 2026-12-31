@@ -105,6 +105,17 @@ Use these runbooks for cluster operations:
 > 3. Browser testing tip on this Mac: clear proxy env vars (`HTTP_PROXY`/`HTTPS_PROXY`, and
 >    lowercase) or launch Chrome with `--no-proxy-server` — local proxy `127.0.0.1:54447`
 >    can 404 Audiobookshelf JS bundles or fail `-Verify` edge probes.
+> 4. **Audiobookshelf runs `3.0.1`** (upgraded 2026-12-31 from `2.37.2` to pinned
+>    `ghcr.io/advplyr/audiobookshelf:3.0.1`). v3 uses the new React web client and **removes
+>    legacy API tokens** (use API keys or password login; mobile apps may need re-login).
+>    Pre-upgrade verified cold backup of `/config` is kept on this Mac outside git at
+>    `/Users/macbookpro/backups/audiobookshelf/20261231-pre-v3.0.1/`.
+> 5. **Funnel URL from a Tailscale-connected device:** MagicDNS resolves
+>    `abs-gate.tail35421d.ts.net` to the tailnet proxy IP (`100.x`) which does not serve
+>    public `:443`. When Tailscale is ON use the tailnet URL; use Funnel only when
+>    Tailscale is OFF. Also, `abs-auth-proxy` exempts `/audiobookshelf/_next/static/`
+>    from `limit_req` (app limit raised to `30r/s`, burst `100`) — otherwise v3's
+>    parallel React JS chunks get `429` through the shared tunnel proxy IP.
 
 This MagicDNS inventory was originally checked on 2026-09-17 against workloads, Service ports, and device FQDNs recorded by the Tailscale operator; ABS public/LAN rows and the Homepage public row were updated on 2026-12-31 as noted above. A listed hostname does not prove end-to-end reachability. MagicDNS access requires a connected Tailscale client and the right tailnet permissions.
 

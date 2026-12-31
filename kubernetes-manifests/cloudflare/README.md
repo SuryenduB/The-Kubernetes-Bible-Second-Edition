@@ -6,6 +6,9 @@ side by side at $0** into the same password-gated auth proxies:
 1. **Primary (stable URLs): Tailscale Funnel** (`funnel-ingress.yaml`):
    - `https://abs-gate.tail35421d.ts.net` -> `abs-auth-proxy` (ns `media`)
    - `https://kuma-gate.tail35421d.ts.net` -> `kuma-auth-proxy` (ns `monitoring`)
+
+**Note (2026-12-31, Audiobookshelf v3.0.1):** `abs-auth-proxy` exempts `/audiobookshelf/_next/static/` from `limit_req` (app limit `30r/s`, burst `100`) because v3's Next.js client loads dozens of chunks concurrently and tunnel traffic shares proxy pod IPs — at the old `10r/s` burst `20` setting chunks returned `429`. After editing `.tmpl` run `render-abs-auth-proxy.py` and `kubectl -n media rollout restart deploy/abs-auth-proxy` (`gate-sha256` only tracks Python gate code). This is the v3 static-chunk exemption.
+
 2. **Secondary backup (ephemeral URLs): Cloudflare Quick Tunnels** restored on
    owner request (`quick-tunnel-audiobookshelf.yaml`, `quick-tunnel-kuma.yaml`):
    - `cloudflared-audiobookshelf-quick` -> `abs-auth-proxy.media.svc:80`

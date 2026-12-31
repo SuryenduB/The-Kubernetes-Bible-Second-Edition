@@ -440,3 +440,38 @@ Owner asked to execute the Cloudflare backup access procedure and help them get 
 - Live Deployment `media/audiobookshelf` runs pinned `ghcr.io/advplyr/audiobookshelf:2.37.2` (`imagePullPolicy: IfNotPresent`, pinned in commit `5e716b3` on 2026-11-15); running digest `sha256:b897c33f...` matches GHCR tag `2.37.2` (`2026-10-23`).
 - Upstream (repo moved `advplyr/audiobookshelf` -> `audiobookshelf/audiobookshelf`, GitHub API 301): latest release is **v3.0.1** (2026-12-22), GHCR tag `3.0.1` digest `sha256:75bb72d4...` (= `:latest`); v3.0.0 released 2026-12-20. Latest v2 release is **v2.39.0** (2026-12-13; intermediate v2.38.0 on 2026-11-17).
 - v3 breaking change: legacy user API tokens removed (API keys instead); new React web client; `ROUTER_BASE_PATH` default `/audiobookshelf` unchanged from v2; v3.0.1 specifically fixes router base-path startup crash (#5876). No upgrade performed — presented options (stay, 2.39.0 minor bump, or 3.0.1 major upgrade with `/config` backup first) to owner.
+
+## 2026-12-31 21:25 — Upgraded Audiobookshelf 2.37.2 -> 3.0.1 after verified cold backup; E2E verified on all 4 paths
+
+Owner authorized "Go Big" upgrade with full backup and 3-path E2E proof before commit/push.
+
+### Pre-upgrade cold backup (Mac, outside git)
+- Scaled `media/audiobookshelf` to `0` for clean SQLite shutdown, mounted PVC `audiobookshelf-config` (Longhorn, node `kubernetes6`) **read-only** in isolated helper pod (`abs-cold-backup`, label `app=abs-backup-helper` — never selected by ABS Services). Built full `/config` tar inside pod and downloaded via temporary NodePort Service (`30555`) over direct HTTP (`kubectl exec` stream of 533 MB hit a 60s API timeout twice — first through local proxy `127.0.0.1:54447`, then direct). Helper pod and Service **deleted** and ABS scaled back to 1 on `2.37.2` (verified `/healthcheck` 200) before editing image tag.
+- Backup folder: `/Users/macbookpro/backups/audiobookshelf/20261231-pre-v3.0.1/` (mode `0700`, files `0600` — contains bcrypt password hashes; kept OUTSIDE git repo).
+  - `config-full-cold.tar` (532 MB, 483 entries, tar EOF clean)
+  - `absdatabase-vacuum.sqlite` (`VACUUM INTO` standalone snapshot, 7.3 MB)
+  - Both independently verified on Mac via Python `sqlite3 PRAGMA integrity_check` = `ok`; counts: `users=1, books=118, libraries=1, libraryItems=118, sessions=6`. `SHA256SUMS` verified OK. `BACKUP-INFO.txt` includes restore/rollback steps.
+- Backup helper pitfalls noted: zsh/SQL double-quoted string literal (`type="table"`) must be single quotes in SQLite; `kubectl exec` needs `set -o pipefail` and proxy env unset for long streams.
+
+### Upgrade applied
+- `kubernetes-manifests/media/audiobookshelf.yaml`: pinned `ghcr.io/advplyr/audiobookshelf:2.37.2` -> `3.0.1` (`IfNotPresent`). Server dry-run diff showed only image tag (+ metadata) change.
+- Rollout succeeded on `kubernetes2`: image digest `sha256:75bb72d40f0bc36791f24c3a1aef95cd4ddab3e1e39ad5eab9ea4fca91a9ef69` (matches GHCR `3.0.1` / `:latest`), `restarts=0`. Logs: `Server upgrade detected from 2.37.2 to 3.0.1`, `Using React client v1.1.0`, base path `/audiobookshelf` unchanged.
+- Post-migration DB check: `integrity_check` ok, counts identical (`users=1, books=118, libraries=1, libraryItems=118, sessions=6`).
+
+### Real E2E findings & fix (v3 compatibility)
+- v3 auth uses HttpOnly `access_token`/`refresh_token` cookies via `POST /audiobookshelf/internal-api/login` (not `localStorage` tokens); default base path `/audiobookshelf` unchanged.
+- **Gate rate-limit 429 on v3 static chunks:** `abs-auth-proxy` had `limit_req zone=absreq` (`10r/s, burst=20`) and `limit_conn absconn 20` shared across all tunnel traffic arriving from one proxy pod IP — v3 Next.js parallel JS chunk fan-out got `429` on `/_next/static/chunks/*.js` (broke React client on Cloudflare path: "Something went wrong").
+  - Fix in `abs-auth-proxy.tmpl` (rendered to `.yaml` with `render-abs-auth-proxy.py`, `--check` pass): `map $uri $abs_limit_key` exempts `/audiobookshelf/_next/static/` (empty key = unaccounted); `absreq` raised to `30r/s` with `burst=100 nodelay`, `limit_conn` raised to `100`; outer `/login` still strictly `1r/s` (`abslogin`) and cookie `auth_request` protection unchanged.
+  - Note: `render-abs-auth-proxy.py`'s `gate-sha256` annotation hashes only gate Python code, so ConfigMap-only nginx changes need explicit `kubectl -n media rollout restart deploy/abs-auth-proxy` to take effect. Rolled explicitly; 2 new pods 2/2 Running, 0 restarts, `nginx -t` OK.
+- **Funnel MagicDNS nuance on tailnet-connected Mac:** `abs-gate.tail35421d.ts.net` resolves locally to tailnet proxy `100.96.92.70` (refuses `:443`) instead of public ingress `185.40.234.*`. Tested genuine external Funnel path by launching Chrome with `--host-resolver-rules=MAP abs-gate.tail35421d.ts.net <public 185.40.234.x IP>`.
+
+### End-to-end browser verification (real headless Chrome, fresh contexts per path, 2026-12-31 ~21:15–21:22)
+Tested **all 4** URLs (the 3 paths + Cloudflare backup separately): LAN `http://192.168.0.21:30080`, Tailscale `http://audiobookshelf.tail35421d.ts.net`, Funnel public edge `https://abs-gate.tail35421d.ts.net` (via public Funnel IP), Cloudflare backup `https://columns-switched-microwave-edge.trycloudflare.com`.
+- **All 4 PASSED (`ok: true`, `httpErrors: []`):**
+  - Unauthenticated `/` landed on outer gate login (public paths) then ABS login; typed `absproxy` gate password (passed on both public paths), then `SuryenduB` + ABS password -> logged-in library UI showing `SuryenduB` and **`118 Books`** (matches DB count) and **`26/26` covers loaded**, badge `v3.0.1 docker react`. Zero `429`s after rate-limit fix.
+  - Clicked first book (`1962` — item `82d1330d...`) and clicked **Play**: `<audio>` element `paused: false`, `readyState: 4`, `duration: 873s`, `currentTime` advanced `7.8–9.4s` in real time; audio stream delivered via **HTTP `206 audio/mp4`** on all four paths. Screenshots inspected visually (logged-in item page, active Pause button, mini-player advancing).
+- Other health: all 10 K3s nodes `Ready`; ABS pod 1/1 Running 0 restarts; Uptime Kuma `audiobookshelf` monitor status UP (`1`, `200 - OK`, 30–69 ms).
+- Side effect disclosed: playback test played ~8–9s of audiobook `1962` on each path and created short playback sessions (may show in Continue Listening / slightly advance its progress).
+- Evidence JSON + screenshots archived alongside backup in `/Users/macbookpro/backups/audiobookshelf/20261231-pre-v3.0.1/verification-results/`; temp E2E scripts deleted. Plaintext passwords never written to git.
+
+Rollback instructions: scale `media/audiobookshelf` to 0, restore `/config` from `config-full-cold.tar` (or `absdatabase.sqlite` within it) using a maintenance pod on PVC `audiobookshelf-config`, set image back to `ghcr.io/advplyr/audiobookshelf:2.37.2` in `kubernetes-manifests/media/audiobookshelf.yaml`, apply and scale to 1. Note v3 invalidated legacy user API tokens — mobile/API clients using legacy tokens must re-authenticate or use API keys.
