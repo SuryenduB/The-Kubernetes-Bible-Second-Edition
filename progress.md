@@ -382,3 +382,9 @@ User asked to validate all three URLs in a real browser with passwords entered. 
 - Confirmed `main` is in sync with `origin/main` at `9592a15`; only intentionally excluded unrelated dirty/untracked files remain (`AGENTS.md`, `vcat_cookies.txt`, `.workbuddy-ai/`, `desktop-commander/`, `docs/.DS_Store`, `docs/agents/`, `herald_norule.bin`, Freehand export `.md`).
 - Two trailing background-task notifications (`kDRkvp` exit 137 from the intentionally killed broken credential-check script, and `gBkKrT` exit 0 from an obsolete single-thread hash check) were verified as stale with zero remaining processes and no impact on deliverables.
 - All requested tasks are complete; sole open option is owner-supplied (or explicitly authorized reset of) the outer gate password for `absproxy` if a literal gate form-fill test is desired.
+
+## 2026-12-31 18:56 — Answered disconnected (no Wi-Fi / no Tailscale) ABS access question (read-only)
+
+- Confirmed live via public DNS (`@1.1.1.1` → `185.40.234.*`) and direct public-IP HTTPS (`--noproxy '*' --resolve`): `https://abs-gate.tail35421d.ts.net/` → `302` to `/login` → `200`.
+- Explained to user: on mobile data or any non-home internet without Tailscale, use `https://abs-gate.tail35421d.ts.net` (outer gate login as `absproxy`, then inner ABS login as `SuryenduB`). Avoid the `-1` hostnames and tailnet-only `audiobookshelf.tail35421d.ts.net` / `192.168.0.21:30080`.
+- Noted WorkBuddy's open preview tab `/tmp/check_creds.py` points to an already-deleted temp script; can be closed. No cluster changes made.
