@@ -88,7 +88,7 @@ stringData:
   # cannot run a VPN. That is genuinely weak against offline cracking of this
   # repo, which is why the rate limits stay the primary brake on online
   # guessing, and why it must never be reused anywhere else.
-  passwordEntry: "pbkdf2_sha256$200000$a3b21c7292359aade47684651e2f38ce$6a26e8125a31341d405f347228fa55cc62bb078e14c5f66b3d52f28b074c8f63"
+  passwordEntry: "pbkdf2_sha256$200000$f8d0a1077df00b204d1ef4a85eb0ab1f$06435e0318f3cb29f14ac1eed91f4bde319e7332a98ccf6906da39239b593212"
   # HMAC key for session cookie signatures. Rotating it logs out every device.
   sessionSecret: "Ojp4R1QIcos95gj9UJuRMO4kQbYFtPKK0e94YAYNEXE"
 ---
