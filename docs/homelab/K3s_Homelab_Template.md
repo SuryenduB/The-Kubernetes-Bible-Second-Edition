@@ -1,6 +1,6 @@
 # K3s homelab
 
-**Updated:** 2026-12-15
+**Updated:** 2026-12-31
 **Scope:** Cluster architecture, application access, infrastructure, storage, and dated audit snapshots. Sections marked as snapshots retain their observation dates.
 **K3s baseline:** `v1.34.6+k3s1` at the 2026-10-18 inspection; current is `v1.37.3+k3s1` (2026-12-14).
 **New:** NetBox DCIM/IPAM added to `netbox` namespace with PostgreSQL and Redis dependencies.
@@ -72,9 +72,41 @@ Use these runbooks for cluster operations:
 
 ## Application access and URLs
 
-### Web applications (Tailscale MagicDNS)
+### Web applications (Tailscale MagicDNS + LAN + public)
 
-This inventory was checked on 2026-09-17 against workloads, Service ports, and device FQDNs recorded by the Tailscale operator. A listed hostname does not prove end-to-end reachability. Access requires a connected Tailscale client and the right tailnet permissions.
+> **Access update (2026-12-31):** Audiobookshelf and Uptime Kuma now have **two
+> independent public technologies running side by side at $0**, both terminating
+> at the same password-gated auth proxies:
+>
+> - **Primary public (stable URLs): Tailscale Funnel** — Ingresses `abs-gate-funnel`
+>   (`media`) and `kuma-gate-funnel` (`monitoring`) in
+>   `kubernetes-manifests/cloudflare/funnel-ingress.yaml`:
+>   - Audiobookshelf: `https://abs-gate.tail35421d.ts.net`
+>   - Uptime Kuma: `https://kuma-gate.tail35421d.ts.net`
+> - **Secondary backup public (ephemeral URLs): Cloudflare Quick Tunnels** — restored
+>   2026-12-31 (`797183f`) alongside Funnel at the owner's request:
+>   `cloudflared-audiobookshelf-quick` (`cloudflare` ns) → `abs-auth-proxy.media.svc:80`
+>   and `cloudflared-kuma-quick` (`cloudflare` ns) → `kuma-auth-proxy.monitoring.svc:80`.
+>   URLs change whenever a connector pod restarts and can rot at Cloudflare's edge —
+>   use them as backup only and read live values with `Get-CloudflareTunnelUrls.ps1 -Verify`.
+> - **Permanent local LAN (no Tailscale, no internet):** Audiobookshelf is also exposed via
+>   dedicated NodePort Service `audiobookshelf-lan` on **`http://192.168.0.21:30080`**
+>   (any node IP on port `30080` works). Skips the outer `absproxy` gate; local Wi-Fi only.
+> - **Not publicly exposed:** `homepage` (no login authentication — removed from Cloudflare
+>   public tunnels and excluded from Funnel; tailnet/LAN only).
+>
+> Non-obvious requirements verified 2026-12-31:
+> 1. Funnel requires an **Ingress** (`ingressClassName: tailscale`, `tailscale.com/funnel: "true"`)
+>    because Tailscale operator `v1.94.2` ignores `tailscale.com/funnel` on Services, plus
+>    tailnet ACL `nodeAttrs` granting `funnel` to `tag:k8s` (added via Tailscale API).
+> 2. Both auth proxies use `resolver 10.43.0.10` with **full FQDN** upstreams
+>    (`*.svc.cluster.local`, not short `.svc` names — nginx resolver ignores `resolv.conf`
+>    search domains and short names returned NXDOMAIN → post-gate `502`).
+> 3. Browser testing tip on this Mac: clear proxy env vars (`HTTP_PROXY`/`HTTPS_PROXY`, and
+>    lowercase) or launch Chrome with `--no-proxy-server` — local proxy `127.0.0.1:54447`
+>    can 404 Audiobookshelf JS bundles or fail `-Verify` edge probes.
+
+This MagicDNS inventory was originally checked on 2026-09-17 against workloads, Service ports, and device FQDNs recorded by the Tailscale operator; ABS public/LAN rows and the Homepage public row were updated on 2026-12-31 as noted above. A listed hostname does not prove end-to-end reachability. MagicDNS access requires a connected Tailscale client and the right tailnet permissions.
 
 | MagicDNS setting   | Verified value      |
 | ------------------ | ------------------- |
@@ -90,29 +122,29 @@ This inventory was checked on 2026-09-17 against workloads, Service ports, and d
 
 #### Books and media
 
-| Application    | Namespace | MagicDNS access                                                               | Public access                                                                                                                                                                                                                                                                             |
-| -------------- | --------- | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Audiobookshelf | `media`   | <http://audiobookshelf.tail35421d.ts.net> (daily access path) | Cloudflare Quick Tunnel, protected by the nginx session-cookie gate (`absproxy`). The hostname changes. Run `pwsh -File ./WindowsLab/Get-CloudflareTunnelUrls.ps1 -Verify` to read it. See `kubernetes-manifests/cloudflare/README.md`. |
-| Calibre-Web    | `media`   | <http://calibre-web.tail35421d.ts.net:8083>                                   | Not listed                                                                                                                                                                                                                                                                                         |
-| Immich         | `media`   | <http://immich.tail35421d.ts.net>                                             | Not listed                                                                                                                                                                                                                                                                                         |
-| Flick          | `media`   | <http://flick.tail35421d.ts.net>                                              | Not listed                                                                                                                                                                                                                                                                                         |
+| Application    | Namespace | LAN access | MagicDNS access (tailnet only) | Public access (no Wi-Fi / no Tailscale needed) |
+| -------------- | --------- | ---------- | ------------------------------ | ---------------------------------------------- |
+| Audiobookshelf | `media`   | `http://192.168.0.21:30080` (Service `audiobookshelf-lan` NodePort, permanent, skips gate) | <http://audiobookshelf.tail35421d.ts.net> (daily tailnet path) | **Primary (stable):** `https://abs-gate.tail35421d.ts.net` via Tailscale Funnel. **Secondary (backup, ephemeral URL):** Cloudflare Quick Tunnel protected by the session-cookie gate (`absproxy`) — run `pwsh -File ./WindowsLab/Get-CloudflareTunnelUrls.ps1 -Verify` to read the current URL. Both public paths require the outer gate login (`absproxy`) and then the ABS login (`SuryenduB`). See `kubernetes-manifests/cloudflare/README.md`. |
+| Calibre-Web    | `media`   | Tailscale or cluster access | <http://calibre-web.tail35421d.ts.net:8083> | Not published |
+| Immich         | `media`   | Tailscale or cluster access | <http://immich.tail35421d.ts.net> | Not published |
+| Flick          | `media`   | Tailscale or cluster access | <http://flick.tail35421d.ts.net> | Not published |
 
 #### Dashboards and server management
 
 | Application     | Namespace           | MagicDNS access                              | Public access                                                                                                                              |
 | --------------- | ------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| Homepage        | `homepage`          | <http://homepage-homepage.tail35421d.ts.net> | Cloudflare Quick Tunnel, with no authentication gate. The hostname changes; use the script above to read it. |
+| Homepage        | `homepage`          | <http://homepage-homepage.tail35421d.ts.net> | **None (2026-12-31):** deliberately not published publicly (no authentication). Its old Cloudflare Quick Tunnel was retired and not restored; never expose to Funnel. |
 | NetBox          | `netbox`            | <http://netbox.tail35421d.ts.net>            | API: `http://netbox.tail35421d.ts.net/api/`; Token: `nbt_3wuFtgqFBAE6.oszkkdvkJuUDy68III11y0YBaDftq6jBSsiJ8vpS` |
 | RemotePower     | `server-management` | <http://remotepower.tail35421d.ts.net>       | Not listed |
 
 #### Monitoring and observability
 
-| Application     | Namespace    | MagicDNS access                                          |
-| --------------- | ------------ | -------------------------------------------------------- |
-| Beszel Hub      | `monitoring` | <http://beszel.tail35421d.ts.net>                        |
-| Dozzle          | `monitoring` | <http://dozzle.tail35421d.ts.net>                        |
-| Gotify          | `monitoring` | <http://gotify.tail35421d.ts.net>                        |
-| Uptime Kuma     | `monitoring` | <http://uptime-kuma.tail35421d.ts.net>                   |
+| Application     | Namespace    | MagicDNS access (tailnet only)                           | Public access (no Wi-Fi / no Tailscale needed) |
+| --------------- | ------------ | -------------------------------------------------------- | ---------------------------------------------- |
+| Beszel Hub      | `monitoring` | <http://beszel.tail35421d.ts.net>                        | Not published |
+| Dozzle          | `monitoring` | <http://dozzle.tail35421d.ts.net>                        | Not published |
+| Gotify          | `monitoring` | <http://gotify.tail35421d.ts.net>                        | Not published |
+| Uptime Kuma     | `monitoring` | <http://uptime-kuma.tail35421d.ts.net>                   | **Primary (stable):** `https://kuma-gate.tail35421d.ts.net` via Tailscale Funnel. **Secondary (backup, ephemeral URL):** Cloudflare Quick Tunnel `cloudflared-kuma-quick` (discover with `Get-CloudflareTunnelUrls.ps1 -Verify`). Both terminate at `kuma-auth-proxy` session-cookie gate (same shared gate password as ABS, independent `kuma_gate` cookie), then Kuma's own login. |
 
 Alerting: Uptime Kuma sends monitor alerts **directly to Gotify** (Gotify is its
 default notification channel, app "Uptime Kuma", server
@@ -844,7 +876,7 @@ _This baseline came from `nuc`, the original server. Since 2026-09-20, each cont
 | QNAP Tailscale cannot find its socket | `tailscale` reports `connect: no such file or directory`. | Pass `--socket=/tmp/tailscale/tailscaled.sock` to each command or set `TS_SOCKET`. |
 | QNAP Tailscale cannot open TUN | The NAS reports `tun: open(/dev/net/tun): no such file or directory`. | The ARM 3.2.26 kernel has no TUN driver. Start `tailscaled` with `--tun=userspace-networking`. |
 | Control-plane member is NotReady | A member is `NotReady` while `/readyz` responds. | Check the physical host or VM. The `k3s` unit is enabled and the etcd member rejoins on boot. Do not delete the member or reboot another control-plane host while one is down. `Start-K3sHomelab.ps1` reports the remaining quorum margin. |
-| Audiobookshelf public URL fails | The Quick Tunnel returns 522/523 or times out. The tailnet URL still works. | Run `pwsh -File ./WindowsLab/Get-CloudflareTunnelUrls.ps1 -Verify`. If it confirms failure, restart `deploy/cloudflared-audiobookshelf-quick` in namespace `cloudflare`, then read the new URL with the script. Quick Tunnel routes can fail at Cloudflare's edge before requests reach the connector. |
+| Audiobookshelf public URL fails | Primary Funnel URL or Cloudflare backup URL returns 502/522/523, rotates, or times out. | Check primary Funnel `https://abs-gate.tail35421d.ts.net/login` (expected `200`). For Cloudflare backup, run `Get-CloudflareTunnelUrls.ps1 -Verify` (on this Mac unset `HTTP_PROXY`/`HTTPS_PROXY` first). If Cloudflare edge rot is confirmed, restart `deploy/cloudflared-audiobookshelf-quick` in namespace `cloudflare` and re-read the new URL. If Funnel itself fails, verify tailnet ACL `nodeAttrs` `funnel` on `tag:k8s` and check `abs-auth-proxy` pods + `*.svc.cluster.local` FQDN upstreams in `kubernetes-manifests/cloudflare/README.md`. |
 | Audiobookshelf reports "Socket Disconnected" over Tailscale | The tailnet URL shows the disconnected banner. | Check the 1 GiB memory limit and the NFS mount at `192.168.0.128`. The app logs `transport close` when a proxy drops and a different reason when it stalls. |
 | ABS gate rejects a valid login | `absproxy` reports "Incorrect username or password." | Regenerate `passwordEntry` in Secret `media/abs-gate` with the command in `kubernetes-manifests/cloudflare/abs-auth-proxy.yaml`, then restart the `abs-auth-proxy` Deployment. |
 | etcd quorum is lost | `/readyz` fails, `kubectl` times out, and `etcdctl endpoint health` fails for two members. | Restore a member before other changes. If a member is permanently lost, rebuild from a survivor with `k3s server --cluster-reset`. This loses the removed member's history. Save a snapshot first with `sudo k3s etcd-snapshot save`. |
