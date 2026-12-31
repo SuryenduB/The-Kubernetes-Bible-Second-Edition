@@ -1,13 +1,29 @@
-# Public exposure: Tailscale Funnel gates (+ historical Cloudflare Tunnels)
+# Public exposure: dual-path Tailscale Funnel + Cloudflare backup gates
 
-**Status (2026-12-31): Cloudflare Quick Tunnels are retired and deleted.** Public
-access to Audiobookshelf and Uptime Kuma now runs through **Tailscale Funnel**
-(`funnel-ingress.yaml`) into the password-gated auth proxies only:
+**Status (2026-12-31, updated 19:15): two independent public technologies run
+side by side at $0** into the same password-gated auth proxies:
 
-- `https://abs-gate.tail35421d.ts.net` -> `abs-auth-proxy` (ns `media`)
-- `https://kuma-gate.tail35421d.ts.net` -> `kuma-auth-proxy` (ns `monitoring`)
+1. **Primary (stable URLs): Tailscale Funnel** (`funnel-ingress.yaml`):
+   - `https://abs-gate.tail35421d.ts.net` -> `abs-auth-proxy` (ns `media`)
+   - `https://kuma-gate.tail35421d.ts.net` -> `kuma-auth-proxy` (ns `monitoring`)
+2. **Secondary backup (ephemeral URLs): Cloudflare Quick Tunnels** restored on
+   owner request (`quick-tunnel-audiobookshelf.yaml`, `quick-tunnel-kuma.yaml`):
+   - `cloudflared-audiobookshelf-quick` -> `abs-auth-proxy.media.svc:80`
+   - `cloudflared-kuma-quick` -> `kuma-auth-proxy.monitoring.svc:80`
+   - Only 1 replica each (a 2nd replica creates a 2nd random URL). URLs rotate on
+     pod restart and can still suffer edge-route rot — acceptable here **only**
+     because they are a backup to Funnel, not the sole public path. Use
+     `Get-CloudflareTunnelUrls.ps1 -Verify` to find and probe current URLs.
+   - Local verification gotchas on this Mac: unset `HTTP_PROXY`/`HTTPS_PROXY`
+     (and lowercase variants) before running `-Verify` — otherwise PowerShell
+     routes the probe through the local proxy `127.0.0.1:54447` and reports
+     false failures. Also, macOS `mDNSResponder` can cache an initial NXDOMAIN
+     for the first minute after a brand-new Quick Tunnel is minted while
+     `dig` against public DNS already resolves — verify with
+     `curl --noproxy '*' --resolve <host>:443:<ip from @1.1.1.1>` or wait ~1 min.
 
-`homepage` is deliberately **not** Funnel-published (it has no authentication).
+`homepage` is deliberately **not** published to Funnel **or** restored as a
+Quick Tunnel (it has no authentication).
 Funnel is configured on an **Ingress** because Tailscale operator `v1.94.2` ignores
 `tailscale.com/funnel` on Services. Two non-obvious requirements learned on
 2026-12-31:
@@ -29,8 +45,9 @@ Funnel is configured on an **Ingress** because Tailscale operator `v1.94.2` igno
    and re-run `render-*.py` — never hand-edit the generated `.yaml`.
 
 Below is the historical Cloudflare Tunnel record, kept for its failure-mode
-analysis and gate design. The Quick Tunnel Deployments and their manifests were
-removed on 2026-12-31.
+analysis and gate design. Quick Tunnels were removed briefly on 2026-12-31
+(17:58, `bf578d3`) and restored ~19:10 the same day as a secondary backup path
+alongside Funnel (Homepage quick tunnel intentionally left retired).
 
 **Historical status (2026-10-06):** both Quick Tunnels LIVE from `nuc`. The Homepage one has
 been continuously healthy; the Audiobookshelf one is **intermittently unreachable
@@ -69,7 +86,9 @@ VPN — nothing more.
 
 | File | Purpose |
 |---|---|
-| `cloudflared.yaml` | Namespace, ServiceAccount, empty Role only (no ConfigMap override; quick tunnels retired) |
+| `cloudflared.yaml` | Namespace, ServiceAccount, empty Role only (no ConfigMap override) |
+| `quick-tunnel-audiobookshelf.yaml` | **Backup public path:** Quick Tunnel Deployment `cloudflared-audiobookshelf-quick` -> `abs-auth-proxy` (ephemeral `*.trycloudflare.com` URL) |
+| `quick-tunnel-kuma.yaml` | **Backup public path:** Quick Tunnel Deployment `cloudflared-kuma-quick` -> `kuma-auth-proxy` (ephemeral `*.trycloudflare.com` URL) |
 | `funnel-ingress.yaml` | **Live public path:** Tailscale Funnel Ingresses `abs-gate-funnel` (`media`) and `kuma-gate-funnel` (`monitoring`) -> `*-auth-proxy` Services |
 | `abs-gate.py` | The gate application source — a stdlib-only login form plus HMAC-signed session cookies |
 | `render-abs-auth-proxy.py` | Renders `abs-auth-proxy.yaml` from `abs-gate.py` + `abs-auth-proxy.tmpl`. `--check` fails if the committed manifest is stale (use in CI) |

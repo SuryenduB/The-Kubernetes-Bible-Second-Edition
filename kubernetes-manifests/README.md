@@ -26,7 +26,9 @@ kubernetes-manifests/
 │   └── homepage.yaml               # homepage ns (gethomepage dashboard + ConfigMap + Tailscale svc)
 ├── cloudflare/                     # cloudflare ns + gates (public access via Tailscale Funnel, standalone apply)
 │   ├── README.md                   # public-exposure guide: gate, Funnel setup, historical Cloudflare post-mortems
-│   ├── cloudflared.yaml            # shared ns + empty RBAC only (quick tunnels retired 2026-12-31)
+│   ├── cloudflared.yaml            # shared ns + ServiceAccount + empty RBAC Role
+│   ├── quick-tunnel-audiobookshelf.yaml # secondary/backup Cloudflare Quick Tunnel -> ABS gate (ephemeral URL)
+│   ├── quick-tunnel-kuma.yaml      # secondary/backup Cloudflare Quick Tunnel -> Kuma gate (ephemeral URL)
 │   ├── funnel-ingress.yaml         # LIVE: Tailscale Funnel Ingresses -> ABS + Kuma auth proxies (public, gated)
 │   ├── abs-gate.py                 # gate source: login form + HMAC session cookies
 │   ├── render-abs-auth-proxy.py    # renders the manifest from source; --check fails if stale (CI)
@@ -70,9 +72,9 @@ kubernetes-manifests/
 | 1 | `ai` | Ollama + Open WebUI | `base/ollama-deployment.yaml` |
 | 2 | `linguacafe` | LinguaCafe (reading app + MariaDB + Redis) | `linguacafe/` |
 | 3 | `iiqstack` | SailPoint IdentityIQ + LDAP + ActiveMQ + MSSQL + Mailpit | `iiq-stateful.yaml` (+ `iiq misc/` for init job & recovery docs) |
-| 4 | `media` | AudioBookshelf (LAN `http://192.168.0.21:30080`, Tailscale `http://audiobookshelf.tail35421d.ts.net`, public via Tailscale Funnel gate), Calibre-Web, Chaptarr, Immich, Flick | `media/` + `cloudflare/abs-auth-proxy.yaml` + `cloudflare/funnel-ingress.yaml` |
+| 4 | `media` | AudioBookshelf (LAN `http://192.168.0.21:30080`, Tailscale `http://audiobookshelf.tail35421d.ts.net`, public via Funnel + Cloudflare backup gates), Calibre-Web, Chaptarr, Immich, Flick | `media/` + `cloudflare/abs-auth-proxy.yaml` + `cloudflare/funnel-ingress.yaml` |
 | 5 | `homepage` | gethomepage dashboard (tailnet only; ungated so never Funnel-published) | `homepage/homepage.yaml` |
-| 6 | `monitoring` | Beszel, Uptime Kuma (also public via Tailscale Funnel gate), Dozzle, Gotify | `monitoring/` + `cloudflare/kuma-auth-proxy.yaml` + `cloudflare/funnel-ingress.yaml` |
+| 6 | `monitoring` | Beszel, Uptime Kuma (also public via Funnel + Cloudflare backup gates), Dozzle, Gotify | `monitoring/` + `cloudflare/kuma-auth-proxy.yaml` + `cloudflare/funnel-ingress.yaml` |
 | 7 | `server-management` | RemotePower | `server-management/` |
 | 8 | `netbox` | NetBox (DCIM/IPAM + PostgreSQL + Redis + Worker) | `netbox/` | `netbox.tail35421d.ts.net` |
 
@@ -99,13 +101,16 @@ annotations:
   tailscale.com/hostname: "my-app"
 ```
 
-## Public Access (Tailscale Funnel -> Audiobookshelf + Uptime Kuma gates)
+## Public Access (Dual-path: Tailscale Funnel primary + Cloudflare backup -> gates)
 
-As of 2026-12-31, public access for Audiobookshelf and Uptime Kuma runs over
-**Tailscale Funnel** (`cloudflare/funnel-ingress.yaml`) pointing at the
-password-gated auth proxies — replacing the Cloudflare Quick Tunnels (which
-rotated hostnames, rotted at the edge, and could not reach `api.trycloudflare.com`
-from the cluster). Both Funnel endpoints and their gate proxies use stable names:
+As of 2026-12-31 (19:15), two independent public technologies run side by side
+at $0 into the same password-gated auth proxies: **Tailscale Funnel** is the
+stable primary (`cloudflare/funnel-ingress.yaml`), and **Cloudflare Quick Tunnels**
+(`quick-tunnel-audiobookshelf.yaml`, `quick-tunnel-kuma.yaml`, restored on owner
+request) run alongside it as a secondary backup to the same ABS and Kuma gates.
+Cloudflare backup URLs rotate on pod restart and can rot at the edge — check them
+with `WindowsLab/Get-CloudflareTunnelUrls.ps1 -Verify` (unset proxy env vars on
+this Mac first). Both Funnel endpoints and their gate proxies use stable names:
 
 - `https://abs-gate.tail35421d.ts.net` → `abs-auth-proxy` (`media`)
 - `https://kuma-gate.tail35421d.ts.net` → `kuma-auth-proxy` (`monitoring`)
@@ -120,7 +125,11 @@ Funnel requires the tailnet ACL policy to grant `nodeAttrs` `funnel` to `tag:k8s
 # Deploy gates and Funnel ingresses (from kubernetes-manifests/)
 kubectl apply -f cloudflare/abs-auth-proxy.yaml               # ABS gate (generated; see below)
 kubectl apply -f cloudflare/kuma-auth-proxy.yaml              # Kuma gate (generated; monitoring ns)
-kubectl apply -f cloudflare/funnel-ingress.yaml               # Public Funnel -> password-gated proxies
+kubectl apply -f cloudflare/funnel-ingress.yaml               # Primary: public Funnel -> password-gated proxies
+
+# Optional secondary backup path (Cloudflare Quick Tunnels, gated origins only)
+kubectl apply -f cloudflare/cloudflared.yaml
+kubectl apply -f cloudflare/quick-tunnel-audiobookshelf.yaml -f cloudflare/quick-tunnel-kuma.yaml
 
 # Regenerate a gate manifest after editing its source (.py or .tmpl)
 cd cloudflare && python3 render-abs-auth-proxy.py && kubectl apply -f abs-auth-proxy.yaml
